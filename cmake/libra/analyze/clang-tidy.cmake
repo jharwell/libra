@@ -7,11 +7,6 @@
 include(libra/defaults)
 include(libra/utils)
 
-_libra_register_custom_target(analyze-clang-tidy LIBRA_ANALYSIS
-                              clang_tidy_EXECUTABLE)
-_libra_register_custom_target(fix-clang-tidy LIBRA_ANALYSIS
-                              clang_tidy_EXECUTABLE)
-
 #[[.rst
 .. cmake:command: _libra_clang_tidy_build_cmd
 
@@ -269,42 +264,7 @@ function(
       add_dependencies(${UMBRELLA_TARGET}-${CATEGORY}
                        ${UMBRELLA_TARGET}-${CATEGORY}-${file_target})
     endforeach()
-  endforeach()
-
-  # Monolithic mode: all checks in a single analyze-clang-tidy target.
-  foreach(FILE ${SRCS} ${HEADERS} ${STUBS})
-
-    # misc-include-cleaner is only meaningful on headers.
-    set(_is_header FALSE)
-    if("${FILE}" IN_LIST HEADERS)
-      set(_is_header TRUE)
-    endif()
-
-    if(_is_header)
-      set(_NO_MISC "")
-    else()
-      set(_NO_MISC "-misc-include-cleaner")
-    endif()
-
-    string(REPLACE "/" "_" file_target "${FILE}")
-    string(REPLACE "." "_" file_target "${file_target}")
-
-    set(_CHECKS_EXPR "*,${_NO_MISC}${LIBRA_CLANG_TIDY_CHECKS_CONFIG}")
-    _libra_clang_tidy_build_cmd(
-      ${FILE}
-      "${_CHECKS_EXPR}"
-      "${JOB_ARGS}"
-      "${STD_ARGS}"
-      "${EXTRACTED_ARGS}"
-      "${HEADER_FILTER}"
-      "${HEADER_EXCLUDES}")
-
-    add_custom_target(
-      ${UMBRELLA_TARGET}-${file_target}
-      COMMAND ${CLANG_TIDY_CMD}
-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-      COMMENT "Running ${clang_tidy_NAME} on ${FILE} [JOB=${JOB}]")
-    add_dependencies(${UMBRELLA_TARGET} ${UMBRELLA_TARGET}-${file_target})
+    add_dependencies(${UMBRELLA_TARGET} ${UMBRELLA_TARGET}-${CATEGORY})
   endforeach()
 endfunction()
 

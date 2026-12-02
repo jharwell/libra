@@ -235,12 +235,15 @@ Analysis
              ``readability``
 
    This variable defines the categories of clang-tidy checks to create dedicated
-   targets for; full analysis is always available via the umbrella analysis
-   target for clang-tidy. Useful for creating a single ``make analyze`` target
-   which will run all analyzers/analyses you care about. *Must be specified as
-   a CMake list*.
+   targets for. Full analysis is available via the umbrella analysis target for
+   clang-tidy, which will run analysis for each category in the list . Useful
+   for creating a single ``make analyze`` target which will run all
+   analyzers/analyses you care about. *Must be specified as a CMake list*.
 
-   .. versionadded:: 0.12.8
+   .. versionchanged:: 0.13.17
+      ``analyze-clang-tidy`` now only includes things from
+      :cmake:variable:`LIBRA_CLANG_TIDY_CATEGORIES`, instead of always including
+      all categories.
 
 .. cmake:variable:: LIBRA_ANALYSIS_LANGUAGE
 

@@ -37,6 +37,10 @@ pub struct AnalyzeArgs {
 
     #[command(flatten)]
     pub configure: cmake::ConfigureArgs,
+
+    /// Run the build in verbose mode, printing build commands
+    #[arg(short, long, global = true)]
+    pub verbose: bool,
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -105,6 +109,10 @@ pub fn run_target(ctx: &runner::Context, args: &AnalyzeArgs, target: &str) -> an
             anyhow::bail!("--keep-going only supported with {{Ninja, Unix Makefiles}} generators");
         }
     }
+    if args.verbose {
+        cmd.arg("--verbose");
+    }
+
     ctx.run(&mut cmd)?;
     Ok(())
 }

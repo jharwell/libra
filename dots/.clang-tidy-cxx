@@ -4,7 +4,7 @@
 # Which checks run is controlled by LIBRA_CLANG_TIDY_CHECKS_CONFIG in
 # cmake/project-local.cmake: LIBRA passes --checks='*<that list>' on the
 # command line, which overrides any Checks: key here, so there isn't one.
-#WarningsAsErrors: '*'
+WarningsAsErrors: '*'
 HeaderFileExtensions:
   - hpp
 ImplementationFileExtensions:

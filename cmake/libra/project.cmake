@@ -90,6 +90,8 @@ option(LIBRA_FPC_EXPORT "Should LIBRA_FPC be visible downstream?" OFF)
 option(LIBRA_ERL_EXPORT "Should LIBRA_ERL be visible downstream?" OFF)
 option(LIBRA_GLOBAL_32BIT "Build everything 32 bit instead of platform native"
        OFF)
+option(LIBRA_NO_PACKAGING
+       "Disable LIBRA's packaging capabilities for non-conan systems." OFF)
 
 if(DEFINED LIBRA_CODE_COV_NATIVE)
   libra_message(
@@ -210,7 +212,8 @@ if("${LIBRA_DRIVER}" MATCHES "CONAN")
   endif()
 
 else()
-  if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT
+                                                            LIBRA_NO_PACKAGING)
     include(libra/package/components)
     include(libra/package/install)
     include(libra/package/deploy)

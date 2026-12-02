@@ -170,22 +170,18 @@ function(enable_single_compiled_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
     add_test(${test_name} ${test_path})
     # Set target properties:
     #
-    # * Propagate BLESS through to the interpreter if set on the ctest
-    #   invocation
-    #
     # * Add the {unit,regression,integration} label for more convenient ctest
     #   usage.
+    #
+    # BLESS (and any other variable) set on the ctest/clibra invocation reaches
+    # tests through normal environment inheritance; setting it here would bake
+    # in its configure-time value and override the runtime one.
     #
     # Derive label from umbrella target name: "unit-tests" -> "unit"
     string(REPLACE "-tests" "" test_label ${UMBRELLA_TARGET})
     set_tests_properties(
-      ${test_name}
-      PROPERTIES LABELS
-                 ${test_label}
-                 ENVIRONMENT
-                 "BLESS=${BLESS}"
-                 WORKING_DIRECTORY
-                 ${CMAKE_SOURCE_DIR})
+      ${test_name} PROPERTIES LABELS ${test_label} WORKING_DIRECTORY
+                              ${CMAKE_SOURCE_DIR})
 
   endif()
 
@@ -234,22 +230,18 @@ function(enable_single_interpreted_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
 
     # Set target properties:
     #
-    # * Propagate BLESS through to the interpreter if set on the ctest
-    #   invocation
-    #
     # * Add the {unit,regression,integration} label for more convenient ctest
     #   usage.
+    #
+    # BLESS (and any other variable) set on the ctest/clibra invocation reaches
+    # tests through normal environment inheritance; setting it here would bake
+    # in its configure-time value and override the runtime one.
     #
     # Derive label from umbrella target name: "unit-tests" -> "unit"
     string(REPLACE "-tests" "" test_label ${UMBRELLA_TARGET})
     set_tests_properties(
-      ${test_name}
-      PROPERTIES LABELS
-                 ${test_label}
-                 ENVIRONMENT
-                 "BLESS=${BLESS}"
-                 WORKING_DIRECTORY
-                 ${CMAKE_SOURCE_DIR})
+      ${test_name} PROPERTIES LABELS ${test_label} WORKING_DIRECTORY
+                              ${CMAKE_SOURCE_DIR})
 
   endif()
 
@@ -418,13 +410,8 @@ function(enable_single_negative_compile_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
     string(REPLACE "-tests" "" test_label ${UMBRELLA_TARGET})
 
     set_tests_properties(
-      ${test_name}
-      PROPERTIES LABELS
-                 "${test_label}"
-                 ENVIRONMENT
-                 "BLESS=${BLESS}"
-                 WORKING_DIRECTORY
-                 ${CMAKE_SOURCE_DIR})
+      ${test_name} PROPERTIES LABELS "${test_label}" WORKING_DIRECTORY
+                              ${CMAKE_SOURCE_DIR})
   endif()
 
   # Negative tests participate in the umbrella target so "make unit-tests"
