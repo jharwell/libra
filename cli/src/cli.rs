@@ -8,7 +8,7 @@
 // Imports
 use crate::command::{
     analyze, build, ci, clean, coverage, docs, doctor, format, generate, info, init, install,
-    preset, test, version,
+    package, preset, test, version,
 };
 use clap::{Parser, Subcommand};
 
@@ -70,18 +70,18 @@ pub enum LogLevel {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// Configure (if needed) and build the project.
+    /// Build the project (configuring first if needed)
     Build(build::BuildArgs),
 
-    /// Configure (if needed), build, and install the project.
+    /// Build and install the project
     Install(install::InstallArgs),
 
-    /// Build (if needed) and run tests via ctest. Requires LIBRA_TESTS=ON in
-    /// the resolved preset's CMake cache.
+    /// Build and run tests via CTest
+    ///
+    /// Requires LIBRA_TESTS=ON in the resolved preset's CMake cache.
     Test(test::TestArgs),
 
-    /// Run the CI pipeline: build with coverage, run tests, and check
-    /// coverage.
+    /// Run the CI pipeline (coverage build, tests, and coverage).
     ///
     /// The resolved preset defaults to `ci` if `--preset` is not given
     /// and no default is configured.
@@ -94,7 +94,7 @@ pub enum Command {
     /// and the targets `all-tests` and `gcovr-check` to be present.
     Ci(ci::CiArgs),
 
-    /// Configure (if needed) and run static analysis.
+    /// Run static analysis on the project
     ///
     /// The resolved preset defaults to `analyze` if
     /// `--preset` is not given and no default is configured.
@@ -106,8 +106,7 @@ pub enum Command {
     /// unavailable.
     Analyze(analyze::AnalyzeArgs),
 
-    /// Configure (if needed) and generate a coverage report/check
-    /// coverage.
+    /// Generate and verify code coverage reports
     ///
     /// Fails if neither of those operations are possible. Requires
     /// `LIBRA_COVERAGE=ON` in the preset's CMake cache. The preset defaults to
@@ -115,7 +114,7 @@ pub enum Command {
     ///
     Coverage(coverage::CoverageArgs),
 
-    /// Configure (if needed) and build/check documentation.
+    /// Build or verify project documentation
     ///
     /// Requires `LIBRA_DOCS=ON` in the preset's CMake cache. The preset
     /// defaults to docs if not given.
@@ -126,7 +125,7 @@ pub enum Command {
     /// checking documentation.
     Docs(docs::DocsArgs),
 
-    /// Configure (if needed) and check/apply formatting.
+    /// Check or apply code formatting
     ///
     /// Requires `LIBRA_FORMAT=ON` in the preset's CMake cache. The preset
     /// defaults to format if not given.
@@ -138,16 +137,19 @@ pub enum Command {
     /// Clean build artifacts for the active preset.
     Clean(clean::CleanArgs),
 
-    /// Scaffold/initialize a new project.
+    /// Initialize a new project.
     Init(init::InitArgs),
 
-    /// Preset management
+    /// Manage CMake presets
     Preset(preset::PresetArgs),
 
-    /// Version management.
+    /// Build distributable system packages (.deb, .rpm)
+    Package(package::PackageArgs),
+
+    /// Manage the project version
     Version(version::VersionArgs),
 
-    /// Show resolved build configuration, available targets.
+    /// Show resolved build configuration and available targets
     ///
     /// Requires a prior clibra build to have configured the build
     /// directory. Output is paged through `less -rFX` when the content
@@ -169,8 +171,7 @@ pub enum Command {
     ///   targets, the reason reported by the build system.
     Info(info::InfoArgs),
 
-    /// Check tool availability and minimum versions, and validate the project
-    /// layout.
+    /// Check required tools, versions, and project layout
     Doctor(doctor::DoctorArgs),
 
     /// Generate shell completions or a manpage. This subcommand is hidden from

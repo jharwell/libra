@@ -93,6 +93,7 @@ fn main() -> Result<()> {
         Command::Info(args) => command::info::run(&ctx, args),
         Command::Doctor(args) => command::doctor::run(&ctx, args),
         Command::Version(args) => command::version::run(&ctx, args),
+        Command::Package(args) => command::package::run(&ctx, args),
         Command::Generate(args) => command::generate::run(args),
     }
 }
