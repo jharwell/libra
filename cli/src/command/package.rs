@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 John Harwell, All rights reserved.
+/*!
+ * Implementation of the package command.
+ */
+
+// Imports
+use clap;
+use log::debug;
+
+use crate::cmake;
+use crate::preset;
+use crate::runner;
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+#[derive(clap::Parser, Debug)]
+pub struct PackageArgs {
+    #[command(flatten)]
+    pub configure: cmake::ConfigureArgs,
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+pub fn run(ctx: &runner::Context, args: PackageArgs) -> anyhow::Result<()> {
+    preset::ensure_project_root(ctx)?;
+
+    debug!("Begin");
+
+    let preset = preset::resolve(ctx, None)?;
+    cmake::ensure_configured(&ctx, &preset, &args.configure)?;
+    let mut cmd = cmake::base_build(&preset);
+    cmd.args(["--target", "package"]);
+    ctx.run(&mut cmd)?;
+    Ok(())
+}

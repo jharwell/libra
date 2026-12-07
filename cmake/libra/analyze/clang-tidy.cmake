@@ -240,11 +240,11 @@ function(
       if(_is_header)
         set(_NO_MISC "")
       else()
-        set(_NO_MISC "-misc-include-cleaner")
+        set(_NO_MISC ",-misc-include-cleaner")
       endif()
 
       set(_CHECKS_EXPR
-          "-*,${NO_MISC},${CATEGORY}*${LIBRA_CLANG_TIDY_CHECKS_CONFIG}")
+          "-*${NO_MISC},${CATEGORY}*${LIBRA_CLANG_TIDY_CHECKS_CONFIG}")
       _libra_clang_tidy_build_cmd(
         ${FILE}
         "${_CHECKS_EXPR}"
