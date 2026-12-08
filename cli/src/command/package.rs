@@ -30,7 +30,9 @@ pub fn run(ctx: &runner::Context, args: PackageArgs) -> anyhow::Result<()> {
     debug!("Begin");
 
     let preset = preset::resolve(ctx, None)?;
-    cmake::ensure_configured(&ctx, &preset, &args.configure)?;
+    let bdir = cmake::ensure_binary_dir(&preset)?;
+
+    cmake::ensure_configured(&ctx, &preset, &bdir, &args.configure)?;
     let mut cmd = cmake::base_build(&preset);
     cmd.args(["--target", "package"]);
     ctx.run(&mut cmd)?;

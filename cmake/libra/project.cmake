@@ -67,6 +67,7 @@ endif()
 option(LIBRA_COVERAGE "Compile with code coverage instrumentation" OFF)
 
 option(LIBRA_DOCS "Enable documentation build" OFF)
+option(LIBRA_ABI "Enable ABI checking build" OFF)
 option(
   LIBRA_VALGRIND_COMPAT
   "Disable some compiler instructions so 64-bit code can robustly be run under valgrind"
@@ -79,8 +80,6 @@ option(LIBRA_OPT_NATIVE "Enable native optimization options" OFF)
 option(LIBRA_OPT_NO_GUARDS "Disable compiler function safety scaffolding" OFF)
 option(LIBRA_OPT_INLINE "Improve cross-{TU,shared lib} optimization" OFF)
 option(LIBRA_OPT_LINKER "Eliminate dead code at link time" OFF)
-option(LIBRA_OPT_NO_EXCEPTIONS "Disable exceptions (C++ only)" OFF)
-option(LIBRA_OPT_NO_RTTI "Disable RTTI (C++ only)" OFF)
 option(LIBRA_OPT_REPORT "Emit-generated reports related to optimizations" OFF)
 option(LIBRA_NO_CCACHE "Disable usage of ccache, even if found" OFF)
 option(LIBRA_BUILD_PROF "Enable build profiling" OFF)
@@ -88,8 +87,20 @@ option(LIBRA_GLOBAL_C_FLAGS "Should LIBRA set C flags globally?" OFF)
 option(LIBRA_GLOBAL_CXX_FLAGS "Should LIBRA set C++ flags globally" OFF)
 option(LIBRA_FPC_EXPORT "Should LIBRA_FPC be visible downstream?" OFF)
 option(LIBRA_ERL_EXPORT "Should LIBRA_ERL be visible downstream?" OFF)
+
+# Library interface/ABI. These change what consumers link against, so they are
+# normally set once in project-local.cmake rather than toggled per build.
+_libra_migrate_variable(LIBRA_OPT_NO_EXCEPTIONS LIBRA_NO_EXCEPTIONS 0.13.19)
+_libra_migrate_variable(LIBRA_OPT_NO_RTTI LIBRA_NO_RTTI 0.13.19)
+option(LIBRA_NO_EXCEPTIONS "Disable exceptions (C++ only)" OFF)
+option(LIBRA_NO_RTTI "Disable RTTI (C++ only)" OFF)
 option(LIBRA_GLOBAL_32BIT "Build everything 32 bit instead of platform native"
        OFF)
+
+# Quality gates for shared libraries
+option(LIBRA_NO_UNDEFINED
+       "Fail linking shared libraries which have undefined symbols" OFF)
+option(LIBRA_ABI "Enable ABI dump/check targets for shared libraries" OFF)
 option(LIBRA_NO_PACKAGING
        "Disable LIBRA's packaging capabilities for non-conan systems." OFF)
 
@@ -129,7 +140,9 @@ set(LIBRA_ERL
       STRING
       "{NONE, ERROR, WARN, INFO, DEBUG, TRACE, ALL, INHERIT} Set the logging level"
 )
-
+set(LIBRA_ABI_BASELINE_DIR
+    "${PROJECT_SOURCE_DIR}/abi"
+    CACHE STRING "The location of project ABI info")
 set(LIBRA_FORTIFY
     ${LIBRA_FORTIFY_DEFAULT}
     CACHE STRING "{NONE, STACK, SOURCE, ALL")
@@ -218,6 +231,8 @@ else()
     include(libra/package/install)
     include(libra/package/deploy)
     include(libra/package/uninstall)
+  else()
+    libra_message(STATUS "Disable packaging capabilities by request")
   endif()
 endif()
 
@@ -257,7 +272,8 @@ set(${PROJECT_NAME}_TESTS_PATH ${${PROJECT_NAME}_DIR}/tests)
 file(GLOB_RECURSE ${PROJECT_NAME}_C_SRC ${${PROJECT_NAME}_SRC_PATH}/*.c)
 file(GLOB_RECURSE ${PROJECT_NAME}_CXX_SRC ${${PROJECT_NAME}_SRC_PATH}/*.cpp)
 file(GLOB_RECURSE ${PROJECT_NAME}_C_HEADERS ${${PROJECT_NAME}_INC_PATH}/*.h)
-file(GLOB_RECURSE ${PROJECT_NAME}_CXX_HEADERS ${${PROJECT_NAME}_INC_PATH}/*.hpp)
+file(GLOB_RECURSE ${PROJECT_NAME}_CXX_HEADERS ${${PROJECT_NAME}_INC_PATH}/*.hpp
+     ${${PROJECT_NAME}_SRC_PATH}/*.hpp)
 file(GLOB_RECURSE ${PROJECT_NAME}_CXX_TESTS_SRC
      ${${PROJECT_NAME}_TESTS_PATH}/*.cpp)
 file(GLOB_RECURSE ${PROJECT_NAME}_CXX_TESTS_HEADERS
@@ -289,6 +305,10 @@ set(${PROJECT_NAME}_SRC ${${PROJECT_NAME}_C_SRC} ${${PROJECT_NAME}_CXX_SRC})
 # Add project-local config.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/project-local.cmake)
 
+# Catch deprecated names set as normal variables in project-local.cmake.
+_libra_migrate_variable(LIBRA_OPT_NO_EXCEPTIONS LIBRA_NO_EXCEPTIONS 0.13.19)
+_libra_migrate_variable(LIBRA_OPT_NO_RTTI LIBRA_NO_RTTI 0.13.19)
+
 # ##############################################################################
 # Build/Compiler Configuration
 # ##############################################################################
@@ -304,6 +324,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   include(libra/compile/build-types)
 endif()
 
+# Library interface: visibility, SONAME, undefined symbol checking.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  include(libra/abi/interface)
+endif()
+
 # Must be after compile options are populated
 include(libra/build_meta_finalize)
 
@@ -312,6 +337,7 @@ include(libra/build_meta_finalize)
 # ##############################################################################
 include(libra/analyze/analyze)
 include(libra/format/format)
+include(libra/abi/check)
 
 # ##############################################################################
 # Documentation Options

@@ -8,9 +8,9 @@
 # components.
 #
 # sample_export_symbol builds a main library and a component library with
-# hidden visibility (LIBRA_OPT_INLINE=ON), each with one function marked with
-# an export macro that tests for the symbol. A library exports its function
-# only if the symbol was defined when it was compiled.
+# hidden visibility (LIBRA_VISIBILITY=HIDDEN), each with one function marked
+# with an export macro that tests for the symbol. A library exports its
+# function only if the symbol was defined when it was compiled.
 #
 
 load test_helpers
@@ -21,12 +21,12 @@ setup() {
 
 # build_sample [CMAKE_OPTIONS...]
 #
-# Configure and build sample_export_symbol with LIBRA_OPT_INLINE=ON. Prints the
-# build directory.
+# Configure and build sample_export_symbol with LIBRA_VISIBILITY=HIDDEN. Prints
+# the build directory.
 build_sample() {
     local test_dir
     test_dir=$(run_libra_cmake_sample_test "sample_export_symbol" \
-        -DLIBRA_OPT_INLINE=ON "$@") || return 1
+        -DLIBRA_VISIBILITY=HIDDEN -DLIBRA_SOVERSION=1 "$@") || return 1
     if ! cmake --build "$test_dir" > "$test_dir/build.log" 2>&1; then
         cat "$test_dir/build.log" >&3
         return 1

@@ -138,6 +138,7 @@ no available target info can be emitted",
     emit_target_group(out, "docs", &data.targets);
     emit_target_group(out, "format", &data.targets);
     emit_target_group(out, "tests", &data.targets);
+    emit_target_group(out, "abi", &data.targets);
     Ok(())
 }
 

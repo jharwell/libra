@@ -153,10 +153,12 @@ pub fn run(ctx: &runner::Context, args: TestArgs) -> anyhow::Result<()> {
 
     debug!("Begin");
     let preset = preset::resolve(ctx, None)?;
+    let bdir = cmake::ensure_binary_dir(&preset)?;
 
-    let bdir = cmake::ensure_configured(&ctx, &preset, &args.configure)?;
+    cmake::ensure_configured(&ctx, &preset, &bdir, &args.configure)?;
+
     if !ctx.dry_run {
-        cmake::ensure_libra_feature_enabled(ctx, &preset, "LIBRA_TESTS")?;
+        cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_TESTS")?;
     }
 
     if !args.no_build {

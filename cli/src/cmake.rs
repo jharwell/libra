@@ -104,20 +104,19 @@ pub fn cache_bool(bdir: &std::path::Path, variable: &str) -> anyhow::Result<Opti
 pub fn ensure_libra_feature_enabled(
     ctx: &crate::runner::Context,
     preset: &str,
+    bdir: &std::path::PathBuf,
     variable: &str,
 ) -> anyhow::Result<()> {
     if ctx.dry_run {
         return Ok(());
     }
-    let bdir = binary_dir(preset)
-        .with_context(|| format!("Resolving binary directory for preset '{preset}'"))?;
+
     anyhow::ensure!(
         bdir.exists(),
         "Build directory '{}' does not exist for preset '{preset}'.\n\
          Run 'libra build --preset {preset}' first.",
         bdir.display()
     );
-
     match cache_bool(&bdir, variable)? {
         // variable present and false — emit error
         Some(false) => anyhow::bail!(
@@ -166,9 +165,11 @@ pub fn binary_dir(preset: &str) -> anyhow::Result<std::path::PathBuf> {
 
 /// Get the status of a LIBRA target so that if it is missing, there's a reason
 /// WHY.
-pub fn target_status(target: &str, preset: &str) -> anyhow::Result<TargetStatus> {
-    let bdir = binary_dir(preset)
-        .with_context(|| format!("Resolving binary directory for preset '{preset}'"))?;
+pub fn target_status(
+    target: &str,
+    preset: &str,
+    bdir: &std::path::PathBuf,
+) -> anyhow::Result<TargetStatus> {
     anyhow::ensure!(
         bdir.exists(),
         "Build directory '{}' does not exist for preset '{preset}'.\n\
@@ -257,15 +258,18 @@ pub fn cmakepresets_template() -> &'static str {
 pub fn projectlocal_template() -> &'static str {
     include_str!("templates/project-local.cmake")
 }
+pub fn ensure_binary_dir(preset: &str) -> anyhow::Result<std::path::PathBuf> {
+    let bdir = binary_dir(preset)
+        .with_context(|| format!("Resolving binary directory for preset '{preset}'"))?;
+    Ok(bdir)
+}
 
 pub fn ensure_configured(
     ctx: &runner::Context,
     preset: &str,
+    bdir: &std::path::PathBuf,
     args: &ConfigureArgs,
-) -> anyhow::Result<std::path::PathBuf> {
-    let bdir = binary_dir(preset)
-        .with_context(|| format!("Resolving binary directory for preset '{preset}'"))?;
-
+) -> anyhow::Result<()> {
     let ignored_defines = bdir.exists()
         && !ctx.dry_run
         && !args.defines.is_empty()
@@ -285,5 +289,5 @@ pub fn ensure_configured(
         debug!("Begin reconfigure");
         reconf(ctx, preset, args.fresh, &args.defines)?;
     }
-    Ok(bdir)
+    Ok(())
 }

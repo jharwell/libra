@@ -131,3 +131,6 @@ binary automatically:
 
 Both libraries link against the main project target so that all project
 includes, defines, and transitive dependencies are propagated.
+
+All tests and test harness files automatically get the ``tests/`` directory
+added to their include directories.
