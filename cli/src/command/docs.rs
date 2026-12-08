@@ -14,7 +14,6 @@ use crate::runner;
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
 #[derive(clap::Args, Debug)]
 pub struct CommonArgs {
     /// Continue building after errors. Only valid with {Ninja, Unix Makefiles}
@@ -77,15 +76,14 @@ pub struct DocsArgs {
 fn run_target(ctx: &runner::Context, args: &DocsArgs, target: &str) -> anyhow::Result<()> {
     preset::ensure_project_root(ctx)?;
     let preset = preset::resolve(ctx, Some("docs"))?;
+    let bdir = cmake::ensure_binary_dir(&preset)?;
 
-    debug!("Begin");
-
-    cmake::ensure_configured(ctx, &preset, &args.configure)?;
+    cmake::ensure_configured(ctx, &preset, &bdir, &args.configure)?;
 
     if !ctx.dry_run {
-        cmake::ensure_libra_feature_enabled(ctx, &preset, "LIBRA_DOCS")?;
+        cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_DOCS")?;
 
-        match cmake::target_status(target, &preset)? {
+        match cmake::target_status(target, &preset, &bdir)? {
             cmake::TargetStatus::Unavailable(reason) => {
                 anyhow::bail!("Docs target {} disabled (reason: {})", &target, reason);
             }
@@ -112,8 +110,6 @@ fn run_build_all(ctx: &runner::Context, args: &DocsArgs) -> anyhow::Result<()> {
 // Public API
 // ---------------------------------------------------------------------------
 pub fn run(ctx: &runner::Context, args: DocsArgs) -> anyhow::Result<()> {
-    preset::ensure_project_root(ctx)?;
-
     debug!("Begin");
 
     match &args.command {

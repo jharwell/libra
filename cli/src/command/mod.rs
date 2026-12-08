@@ -5,6 +5,7 @@
  */
 
 // Imports
+pub mod abi;
 pub mod analyze;
 pub mod build;
 pub mod ci;

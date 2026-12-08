@@ -42,16 +42,17 @@ pub enum CheckKind {
 // ---------------------------------------------------------------------------
 pub fn run_target(ctx: &runner::Context, args: &FormatArgs, target: &str) -> anyhow::Result<()> {
     preset::ensure_project_root(ctx)?;
-    let preset = preset::resolve(ctx, Some("format"))?;
-
     debug!("Begin");
 
-    cmake::ensure_configured(&ctx, &preset, &args.configure)?;
+    let preset = preset::resolve(ctx, Some("format"))?;
+    let bdir = cmake::ensure_binary_dir(&preset)?;
+
+    cmake::ensure_configured(&ctx, &preset, &bdir, &args.configure)?;
 
     if !ctx.dry_run {
-        cmake::ensure_libra_feature_enabled(ctx, &preset, "LIBRA_FORMAT")?;
+        cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_FORMAT")?;
 
-        match cmake::target_status(target, &preset)? {
+        match cmake::target_status(target, &preset, &bdir)? {
             cmake::TargetStatus::Unavailable(reason) => {
                 anyhow::bail!("Format target {} disabled (reason: {})", &target, reason);
             }

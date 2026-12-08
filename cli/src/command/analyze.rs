@@ -74,12 +74,14 @@ pub fn run_target(ctx: &runner::Context, args: &AnalyzeArgs, target: &str) -> an
 
     debug!("Begin");
 
-    cmake::ensure_configured(&ctx, &preset, &args.configure)?;
+    let bdir = cmake::ensure_binary_dir(&preset)?;
+
+    cmake::ensure_configured(&ctx, &preset, &bdir, &args.configure)?;
 
     if !ctx.dry_run {
-        cmake::ensure_libra_feature_enabled(ctx, &preset, "LIBRA_ANALYSIS")?;
+        cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_ANALYSIS")?;
 
-        match cmake::target_status(target, &preset)? {
+        match cmake::target_status(target, &preset, &bdir)? {
             cmake::TargetStatus::Unavailable(reason) => {
                 anyhow::bail!(
                     "Analysis target {} does not exist! Reason: {}",

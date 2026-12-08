@@ -94,6 +94,7 @@ fn main() -> Result<()> {
         Command::Doctor(args) => command::doctor::run(&ctx, args),
         Command::Version(args) => command::version::run(&ctx, args),
         Command::Package(args) => command::package::run(&ctx, args),
+        Command::ABI(args) => command::abi::run(&ctx, args),
         Command::Generate(args) => command::generate::run(args),
     }
 }

@@ -230,6 +230,7 @@ function(
     foreach(FILE ${SRCS} ${HEADERS} ${STUBS})
       _libra_clang_tidy_should_skip(${FILE} HEADERS ${CATEGORY} _SKIP)
       if(_SKIP)
+        libra_message(DEBUG "Skip ${FILE} registration for ${CATEGORY}")
         continue()
       endif()
 

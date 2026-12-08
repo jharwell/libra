@@ -156,6 +156,46 @@ clear error at ``find_package()`` time:
 
    libra_check_components(mylib)
 
+.. _cookbook/packaging/abi:
+
+Shared library ABI
+==================
+
+Consumers of a shared library link against its ABI: the exported symbols, the
+types they use, and the SONAME. A minimal setup to control and check it, in
+``cmake/project-local.cmake``:
+
+.. code-block:: cmake
+
+   set(LIBRA_VISIBILITY HIDDEN)  # export only what's marked
+   set(LIBRA_SOVERSION 1)        # libmylib.so.1; bump on ABI breaks
+
+with the public API marked by an export macro keyed on
+:cmake:variable:`LIBRA_EXPORT_SYMBOL`, e.g. in ``include/mylib/api.hpp``:
+
+.. code-block:: cpp
+
+   #if defined(MYLIB_EXPORTS)
+   #define MYLIB_API __attribute__((visibility("default")))
+   #else
+   #define MYLIB_API
+   #endif
+
+   class MYLIB_API Writer { ... };   // exports all its members
+   MYLIB_API int mylib_version();
+
+Then, in CI:
+
+.. code-block:: bash
+
+   cmake -DLIBRA_NO_UNDEFINED=ON -DLIBRA_ABI=ON ..
+   make abi-check
+
+with a baseline from the last release committed under ``abi/`` (``make
+abi-dump``). ``abi-check`` fails when the ABI changes incompatibly and
+:cmake:variable:`LIBRA_SOVERSION` wasn't bumped; see
+:ref:`reference/targets/abi`.
+
 .. _cookbook/packaging/cpack:
 
 Generating packages
