@@ -336,6 +336,48 @@ configuration, see :ref:`concepts/docs`.
        ``apidoc`` if that target exists. The sphinx command can be
        customized via :cmake:variable:`LIBRA_SPHINXDOC_COMMAND`.
 
+.. _reference/targets/abi:
+
+ABI targets
+===========
+
+Requires :cmake:variable:`LIBRA_ABI` to be enabled, and libabigail's ``abidw``
+and ``abidiff`` to be found. Created for each of the project's SHARED
+libraries; see :ref:`reference/project-local/interface` for configuration.
+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Target
+     - Description
+
+   * - ``abi-dump``
+     - Write the ABI of each shared library to ``abi/<target>.abi`` with
+       ``abidw``. Run it when releasing and commit the result; that is the ABI
+       ``abi-check`` holds later builds to. For a single library::
+
+         make abi-dump-mylib
+
+   * - ``abi-check``
+     - Compare each shared library against its baseline with ``abidiff``:
+
+       - No changes, or only added functions/variables: passes.
+       - Anything else (removed or changed functions, changed types used by
+         them, etc.): fails, showing the report, unless the library's SONAME
+         differs from the baseline's, i.e., :cmake:variable:`LIBRA_SOVERSION`
+         was bumped for the break.
+
+       ``abidiff`` itself only marks removed symbols as definitely
+       incompatible; it leaves type changes, e.g. a struct gaining a member,
+       for a human to judge. ``abi-check`` treats those as breaks too, since
+       they usually are. Suppress known-harmless changes with
+       :cmake:variable:`LIBRA_ABI_SUPPRESSIONS`.
+
+       Fails if a library has no baseline. For a single library::
+
+         make abi-check-mylib
+
 Packaging targets
 =================
 

@@ -3,10 +3,13 @@
 # BATS tests for LIBRA_OPT_INLINE
 #
 # LIBRA_OPT_INLINE controls whether the compiler adds flags that improve
-# inlining and symbol-visibility optimisations:
-#   - ON:  Adds -fno-semantic-interposition -fvisibility=hidden
-#               -fvisibility-inlines-hidden (compile flags, all compilers)
+# inlining across TU/shared library boundaries:
+#   - ON:  Adds -fno-semantic-interposition (compile flags, all compilers)
 #   - OFF: No flags added (default)
+#
+# It no longer adds -fvisibility=hidden -fvisibility-inlines-hidden; symbol
+# visibility is LIBRA_VISIBILITY's job (see LIBRA_VISIBILITY.bats, which also
+# covers the compatibility fallback from LIBRA_OPT_INLINE).
 #
 # All flags land in COMPILE_FLAGS in the generated build_info file.
 # Build type: Release
@@ -30,18 +33,18 @@ setup() {
     assert_compile_flag_present "$test_dir" "c" "-fno-semantic-interposition"
 }
 
-@test "OPT_INLINE: GNU/C ON adds -fvisibility=hidden" {
+@test "OPT_INLINE: GNU/C ON does not add -fvisibility=hidden" {
     COMPILER_TYPE=gnu
     test_dir=$(run_libra_cmake_test "c" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "c" "-fvisibility=hidden"
+    assert_compile_flag_absent "$test_dir" "c" "-fvisibility=hidden"
 }
 
-@test "OPT_INLINE: GNU/C ON adds -fvisibility-inlines-hidden" {
+@test "OPT_INLINE: GNU/C ON does not add -fvisibility-inlines-hidden" {
     COMPILER_TYPE=gnu
     test_dir=$(run_libra_cmake_test "c" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "c" "-fvisibility-inlines-hidden"
+    assert_compile_flag_absent "$test_dir" "c" "-fvisibility-inlines-hidden"
 }
 
 @test "OPT_INLINE: GNU/C OFF does not add -fno-semantic-interposition" {
@@ -76,18 +79,18 @@ setup() {
     assert_compile_flag_present "$test_dir" "cxx" "-fno-semantic-interposition"
 }
 
-@test "OPT_INLINE: GNU/C++ ON adds -fvisibility=hidden" {
+@test "OPT_INLINE: GNU/C++ ON does not add -fvisibility=hidden" {
     COMPILER_TYPE=gnu
     test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "cxx" "-fvisibility=hidden"
+    assert_compile_flag_absent "$test_dir" "cxx" "-fvisibility=hidden"
 }
 
-@test "OPT_INLINE: GNU/C++ ON adds -fvisibility-inlines-hidden" {
+@test "OPT_INLINE: GNU/C++ ON does not add -fvisibility-inlines-hidden" {
     COMPILER_TYPE=gnu
     test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "cxx" "-fvisibility-inlines-hidden"
+    assert_compile_flag_absent "$test_dir" "cxx" "-fvisibility-inlines-hidden"
 }
 
 @test "OPT_INLINE: GNU/C++ OFF does not add -fno-semantic-interposition" {
@@ -123,20 +126,20 @@ setup() {
     assert_compile_flag_present "$test_dir" "c" "-fno-semantic-interposition"
 }
 
-@test "OPT_INLINE: Clang/C ON adds -fvisibility=hidden" {
+@test "OPT_INLINE: Clang/C ON does not add -fvisibility=hidden" {
     skip_if_compiler_missing "clang" "c"
     COMPILER_TYPE=clang
     test_dir=$(run_libra_cmake_test "c" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "c" "-fvisibility=hidden"
+    assert_compile_flag_absent "$test_dir" "c" "-fvisibility=hidden"
 }
 
-@test "OPT_INLINE: Clang/C ON adds -fvisibility-inlines-hidden" {
+@test "OPT_INLINE: Clang/C ON does not add -fvisibility-inlines-hidden" {
     skip_if_compiler_missing "clang" "c"
     COMPILER_TYPE=clang
     test_dir=$(run_libra_cmake_test "c" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "c" "-fvisibility-inlines-hidden"
+    assert_compile_flag_absent "$test_dir" "c" "-fvisibility-inlines-hidden"
 }
 
 @test "OPT_INLINE: Clang/C OFF does not add -fno-semantic-interposition" {
@@ -167,20 +170,20 @@ setup() {
     assert_compile_flag_present "$test_dir" "cxx" "-fno-semantic-interposition"
 }
 
-@test "OPT_INLINE: Clang/C++ ON adds -fvisibility=hidden" {
+@test "OPT_INLINE: Clang/C++ ON does not add -fvisibility=hidden" {
     skip_if_compiler_missing "clang" "cxx"
     COMPILER_TYPE=clang
     test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "cxx" "-fvisibility=hidden"
+    assert_compile_flag_absent "$test_dir" "cxx" "-fvisibility=hidden"
 }
 
-@test "OPT_INLINE: Clang/C++ ON adds -fvisibility-inlines-hidden" {
+@test "OPT_INLINE: Clang/C++ ON does not add -fvisibility-inlines-hidden" {
     skip_if_compiler_missing "clang" "cxx"
     COMPILER_TYPE=clang
     test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "cxx" "-fvisibility-inlines-hidden"
+    assert_compile_flag_absent "$test_dir" "cxx" "-fvisibility-inlines-hidden"
 }
 
 @test "OPT_INLINE: Clang/C++ OFF does not add -fno-semantic-interposition" {
@@ -211,20 +214,20 @@ setup() {
     assert_compile_flag_present "$test_dir" "c" "-fno-semantic-interposition"
 }
 
-@test "OPT_INLINE: Intel/C ON adds -fvisibility=hidden" {
+@test "OPT_INLINE: Intel/C ON does not add -fvisibility=hidden" {
     skip_if_compiler_missing "intel" "c"
     COMPILER_TYPE=intel
     test_dir=$(run_libra_cmake_test "c" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "c" "-fvisibility=hidden"
+    assert_compile_flag_absent "$test_dir" "c" "-fvisibility=hidden"
 }
 
-@test "OPT_INLINE: Intel/C ON adds -fvisibility-inlines-hidden" {
+@test "OPT_INLINE: Intel/C ON does not add -fvisibility-inlines-hidden" {
     skip_if_compiler_missing "intel" "c"
     COMPILER_TYPE=intel
     test_dir=$(run_libra_cmake_test "c" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "c" "-fvisibility-inlines-hidden"
+    assert_compile_flag_absent "$test_dir" "c" "-fvisibility-inlines-hidden"
 }
 
 @test "OPT_INLINE: Intel/C OFF does not add -fno-semantic-interposition" {
@@ -255,20 +258,20 @@ setup() {
     assert_compile_flag_present "$test_dir" "cxx" "-fno-semantic-interposition"
 }
 
-@test "OPT_INLINE: Intel/C++ ON adds -fvisibility=hidden" {
+@test "OPT_INLINE: Intel/C++ ON does not add -fvisibility=hidden" {
     skip_if_compiler_missing "intel" "cxx"
     COMPILER_TYPE=intel
     test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "cxx" "-fvisibility=hidden"
+    assert_compile_flag_absent "$test_dir" "cxx" "-fvisibility=hidden"
 }
 
-@test "OPT_INLINE: Intel/C++ ON adds -fvisibility-inlines-hidden" {
+@test "OPT_INLINE: Intel/C++ ON does not add -fvisibility-inlines-hidden" {
     skip_if_compiler_missing "intel" "cxx"
     COMPILER_TYPE=intel
     test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_OPT_INLINE=ON)
 
-    assert_compile_flag_present "$test_dir" "cxx" "-fvisibility-inlines-hidden"
+    assert_compile_flag_absent "$test_dir" "cxx" "-fvisibility-inlines-hidden"
 }
 
 @test "OPT_INLINE: Intel/C++ OFF does not add -fno-semantic-interposition" {

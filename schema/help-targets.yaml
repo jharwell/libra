@@ -37,7 +37,7 @@ $defs:
           null when available=true.
       category:
         type: string
-        enum: [tests, docs, coverage, analysis, format, fix]
+        enum: [tests, docs, coverage, analysis, format, fix, abi]
       parent:
         type: [string, "null"]
         description: >

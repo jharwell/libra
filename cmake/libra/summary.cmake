@@ -260,8 +260,12 @@ function(libra_config_summary)
       LIBRA_OPT_NO_GUARDS
       LIBRA_OPT_INLINE
       LIBRA_OPT_LINKER
-      LIBRA_OPT_NO_EXCEPTIONS
-      LIBRA_OPT_NO_RTTI
+      LIBRA_NO_EXCEPTIONS
+      LIBRA_NO_RTTI
+      LIBRA_VISIBILITY
+      LIBRA_SOVERSION
+      LIBRA_NO_UNDEFINED
+      LIBRA_ABI
       LIBRA_TESTS
       LIBRA_PGO
       LIBRA_COVERAGE
@@ -397,12 +401,22 @@ function(libra_config_summary)
                      EMIT_LIBRA_OPT_INLINE "[LIBRA_OPT_INLINE]")
   _libra_summary_row("Eliminate dead code at link time......"
                      EMIT_LIBRA_OPT_LINKER "[LIBRA_OPT_LINKER]")
-  _libra_summary_row("Don't use C++ exceptions.............."
-                     EMIT_LIBRA_OPT_NO_EXCEPTIONS "[LIBRA_OPT_NO_EXCEPTIONS]")
-  _libra_summary_row("Don't use C++ RTTI...................."
-                     EMIT_LIBRA_OPT_NO_RTTI "[LIBRA_OPT_NO_RTTI]")
   _libra_summary_row("Enable LTO............................" EMIT_LIBRA_LTO
                      "[LIBRA_LTO]")
+
+  # Library interface/ABI
+  _libra_summary_row("Don't use C++ exceptions.............."
+                     EMIT_LIBRA_NO_EXCEPTIONS "[LIBRA_NO_EXCEPTIONS]")
+  _libra_summary_row("Don't use C++ RTTI...................."
+                     EMIT_LIBRA_NO_RTTI "[LIBRA_NO_RTTI]")
+  _libra_summary_row("Default symbol visibility............."
+                     EMIT_LIBRA_VISIBILITY "[LIBRA_VISIBILITY]")
+  _libra_summary_row("Shared library ABI version............"
+                     EMIT_LIBRA_SOVERSION "[LIBRA_SOVERSION]")
+  _libra_summary_row("Disallow undefined symbols in .so....."
+                     EMIT_LIBRA_NO_UNDEFINED "[LIBRA_NO_UNDEFINED]")
+  _libra_summary_row("Enable ABI dump/check targets........." EMIT_LIBRA_ABI
+                     "[LIBRA_ABI]")
 
   _libra_summary_row("Function Precondition Checking (FPC).." EMIT_LIBRA_FPC
                      "[LIBRA_FPC]")

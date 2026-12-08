@@ -50,6 +50,10 @@ group requires the same feature flag to be enabled:
      - ``format``, ``format-check``, ``format-check-clang``,
        ``format-check-cmake``
 
+   * - **ABI**
+     - :cmake:variable:`LIBRA_ABI`
+     - ``abi-dump``, ``abi-check``
+
 Targets are only defined for the top-level CMake ``project()``. Dependent
 sub-projects that also use LIBRA are not affected.
 

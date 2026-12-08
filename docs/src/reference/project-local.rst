@@ -72,6 +72,79 @@ General
 
    .. versionadded:: 0.8.6
 
+.. _reference/project-local/interface:
+
+Library Interface
+-----------------
+
+These determine what consumers of the project's shared libraries link against:
+which symbols are exported, and the SONAME. LIBRA applies them as properties of
+the project's own library targets after ``project-local.cmake`` runs, so they
+can be set anywhere in it. Executables are unaffected.
+
+Like LIBRA's compiler flags, they apply to the top-level project only.
+
+See also :ref:`reference/variables/interface` for the build options which are
+part of the ABI.
+
+.. cmake:variable:: LIBRA_VISIBILITY
+
+   Default symbol visibility for the project's library targets (static, shared,
+   module, and object libraries). Valid values:
+
+   - ``DEFAULT`` - Every symbol with external linkage is exported. The
+     compiler's default.
+
+   - ``HIDDEN`` - Only symbols marked with an export macro are exported; see
+     :cmake:variable:`LIBRA_EXPORT_SYMBOL`. Sets the ``C_VISIBILITY_PRESET``,
+     ``CXX_VISIBILITY_PRESET``, and ``VISIBILITY_INLINES_HIDDEN`` properties,
+     i.e., ``-fvisibility=hidden -fvisibility-inlines-hidden``.
+
+   ``HIDDEN`` is recommended for shared libraries: the exported symbols are
+   the ABI you commit to, and hiding the rest lets the compiler optimize them
+   more freely. Mark the public API for export first, or the library exports
+   nothing (and with :cmake:variable:`LIBRA_LTO`, its code may be discarded
+   entirely).
+
+   A property already set on a target, e.g. through
+   :cmake:variable:`CMAKE_CXX_VISIBILITY_PRESET`, is left alone.
+
+   :default: ``DEFAULT``. If unset and :cmake:variable:`LIBRA_OPT_INLINE` is
+             enabled, ``HIDDEN`` with a deprecation warning, since that option
+             used to hide symbols.
+
+   .. versionadded:: 0.13.19
+
+.. cmake:variable:: LIBRA_SOVERSION
+
+   ABI version of the project's shared libraries, i.e., their ``SOVERSION``
+   property. It is part of the SONAME (``libfoo.so.<SOVERSION>``), which
+   consumers record at link time and the runtime loader looks for, so bump it
+   when the ABI changes incompatibly; see :cmake:variable:`LIBRA_ABI`. E.g.,
+   ``1`` in a project with version 1.4.2 gives::
+
+     libfoo.so       -> libfoo.so.1        (linker name; -lfoo)
+     libfoo.so.1     -> libfoo.so.1.4.2    (SONAME; runtime loader)
+     libfoo.so.1.4.2                       (real name)
+
+   Each shared library which doesn't set its own ``SOVERSION`` gets this
+   value, and each one which doesn't set its own ``VERSION`` gets
+   :cmake:variable:`PROJECT_VERSION` (if defined). To version libraries
+   differently, set the ``SOVERSION`` property on them directly.
+
+   Before 1.0, ``${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}`` is a common
+   choice if minor releases can break the ABI; ``0`` promises that no 0.x
+   release will.
+
+   LIBRA warns about shared libraries with no ``SOVERSION``: with only
+   ``VERSION``, CMake uses the full version as the SONAME, so it changes every
+   release; with neither, the SONAME is unversioned. Set this to ``""`` to
+   accept an unversioned SONAME and silence the warning.
+
+   :default: Undefined.
+
+   .. versionadded:: 0.13.19
+
 .. cmake:variable:: LIBRA_EXPORT_SYMBOL
 
    Preprocessor symbol defined when compiling each of the project's SHARED or
@@ -84,9 +157,9 @@ General
      #define MYLIB_API
      #endif
 
-   This matters when symbols are hidden by default, e.g. with
-   :cmake:variable:`LIBRA_OPT_INLINE`: a shared library then exports only what
-   is marked this way. CMake defines ``<target>_EXPORTS`` on its own, but that
+   This matters when symbols are hidden by default, i.e. with
+   :cmake:variable:`LIBRA_VISIBILITY` ``=HIDDEN``: a shared library then exports
+   only what is marked this way. CMake defines ``<target>_EXPORTS`` on its own, but that
    differs for each library, so headers shared between a project's main
    library and its components (see :cmake:command:`libra_add_component_library`)
    can't use it; this symbol is the same for all of them. CMake's
@@ -96,6 +169,17 @@ General
    valid in a C identifier replaced by ``_``. Set it to ``""`` to define nothing.
 
    .. versionadded:: 0.13.4
+
+.. cmake:variable:: LIBRA_ABI_SUPPRESSIONS
+
+   List of `libabigail suppression files
+   <https://sourceware.org/libabigail/manual/libabigail-concepts.html#suppression-specifications>`_
+   to apply when dumping and checking the ABI, e.g. for changes known to be
+   harmless. Relative paths are relative to :cmake:variable:`PROJECT_SOURCE_DIR`.
+
+   :default: Empty.
+
+   .. versionadded:: 0.13.19
 
 Source Discovery
 ----------------

@@ -157,6 +157,40 @@ Quality Gates
    Pass ``-Werror`` to the selected compiler so that all warnings are treated as
    errors when building.
 
+.. cmake:variable:: LIBRA_NO_UNDEFINED
+
+   :default: NO
+   :type: CACHE BOOL
+
+   Link the project's SHARED libraries with ``-Wl,-z,defs``, so a library which
+   uses a symbol that neither it nor its link dependencies define fails to
+   link, instead of failing when a consumer loads it. Typically this catches a
+   missing ``target_link_libraries()``.
+
+   Not applied to MODULE libraries (plugins), which resolve symbols from their
+   host, or when :cmake:variable:`LIBRA_SAN` is enabled, since sanitizer
+   runtimes are linked into executables and leave their symbols undefined in
+   shared libraries. Nothing to do on macOS, where this is the default.
+
+   .. versionadded:: 0.13.19
+
+.. cmake:variable:: LIBRA_ABI
+
+   :default: NO
+   :type: CACHE BOOL
+
+   Enable ABI checking of the project's SHARED libraries against committed
+   baselines with `libabigail <https://sourceware.org/libabigail/>`_, via
+   ``make abi-dump`` and ``make abi-check``. See :ref:`reference/targets` for
+   the targets enabled (assuming ``abidw`` and ``abidiff`` are found), and
+   :ref:`reference/project-local/interface` for configuration.
+
+   libabigail needs debug info to see types, so this compiles those libraries
+   with ``-g`` whatever the build type. ``-g`` doesn't change the generated code,
+   so the checked ABI is the one you ship.
+
+   .. versionadded:: 0.13.19
+
 .. cmake:variable:: LIBRA_CTEST_INCLUDE_UNIT_TESTS
 
    :default: YES
@@ -374,6 +408,10 @@ Build configuration
 Build optimization
 ==================
 
+These change how code is generated, but not what consumers link against, so
+they are safe to toggle per build. Some change behavior or portability, though:
+see :cmake:variable:`LIBRA_OPT_NATIVE` and :cmake:variable:`LIBRA_OPT_FAST_MATH`.
+
 .. cmake:variable:: LIBRA_OPT_NATIVE
 
    :default: NO
@@ -402,16 +440,19 @@ Build optimization
    :type: CACHE BOOL
 
    Improve code visibility for the compiler across TU/library boundaries. Helps
-   inlining and devirtualizing in shared libs.
+   inlining and devirtualizing in shared libs, by letting the compiler assume
+   exported functions aren't interposed (``-fno-semantic-interposition``).
 
-   This hides symbols by default (``-fvisibility=hidden``), so a shared library
-   exports only the functions explicitly marked for export. Unmarked, a shared
-   library exports nothing, and with :cmake:variable:`LIBRA_LTO` its code may be
-   discarded entirely. Mark the public API with an export macro keyed on
-   :cmake:variable:`LIBRA_EXPORT_SYMBOL` before enabling this for shared
-   libraries. Static libraries and executables need no changes.
+   Inlining improves further when symbols are hidden, but that is part of a
+   library's ABI and set separately with :cmake:variable:`LIBRA_VISIBILITY`.
 
    .. versionadded:: 0.12.8
+
+   .. versionchanged:: 0.13.19
+      No longer hides symbols. For compatibility, if
+      :cmake:variable:`LIBRA_VISIBILITY` is unset and this is enabled, the
+      project's libraries are still built with hidden visibility, with a
+      deprecation warning.
 
 .. cmake:variable:: LIBRA_OPT_LINKER
 
@@ -420,28 +461,6 @@ Build optimization
 
    Eliminate dead code at link time to reduce binary size and improve icache
    utilization.
-
-   .. versionadded:: 0.12.8
-
-.. cmake:variable:: LIBRA_OPT_NO_EXCEPTIONS
-
-   :default: NO
-   :type: CACHE BOOL
-
-   Disable exception handling (C++ only). Turns exceptions into aborts in the
-   STL, and removes stack unwinding code which can reduce binary size. Has no
-   effect on C compilation.
-
-   .. versionadded:: 0.12.8
-
-.. cmake:variable:: LIBRA_OPT_NO_RTTI
-
-   :default: NO
-   :type: CACHE BOOL
-
-   Disable RunTime Type Information (C++ only). If you don't use ``typeid``,
-   ``dynamic_cast``, etc. then this can reduce binary size. See also
-   :cmake:variable`LIBRA_OPT_LINKER`.
 
    .. versionadded:: 0.12.8
 
@@ -491,6 +510,62 @@ Build optimization
    .. versionchanged:: 0.8.3
       Automatically enabled when ``LIBRA_FORTIFY != NONE``.
 
+.. cmake:variable:: LIBRA_OPT_REPORT
+
+   :default: NO
+   :type: CACHE BOOL
+
+   Enable compiler-generated reports for optimizations performed, as well as
+   suggestions for further optimizations.
+
+
+.. _reference/variables/interface:
+
+Library interface/ABI
+=====================
+
+These change what consumers of the project's libraries link against, so they
+are part of the libraries' ABI. They are best set once in
+``project-local.cmake`` (with ``CACHE FORCE``) rather than toggled per build. See
+also :ref:`reference/project-local/interface` for symbol visibility, the
+SONAME, and ABI checking configuration.
+
+.. cmake:variable:: LIBRA_NO_EXCEPTIONS
+
+   :default: NO
+   :type: CACHE BOOL
+
+   Disable exception handling (C++ only). Turns exceptions into aborts in the
+   STL, and removes stack unwinding code which can reduce binary size. Has no
+   effect on C compilation.
+
+   Exceptions can then no longer propagate out of the library's functions,
+   which changes their contract with consumers.
+
+   .. versionadded:: 0.12.8
+
+   .. versionchanged:: 0.13.19
+      Renamed from ``LIBRA_OPT_NO_EXCEPTIONS``, which still works but is
+      deprecated.
+
+.. cmake:variable:: LIBRA_NO_RTTI
+
+   :default: NO
+   :type: CACHE BOOL
+
+   Disable RunTime Type Information (C++ only). If you don't use ``typeid``,
+   ``dynamic_cast``, etc. then this can reduce binary size. See also
+   :cmake:variable:`LIBRA_OPT_LINKER`.
+
+   The library's polymorphic classes then have no typeinfo symbols, so
+   consumers built with RTTI which derive from them, or use ``dynamic_cast`` or
+   ``typeid`` on them, fail to link.
+
+   .. versionadded:: 0.12.8
+
+   .. versionchanged:: 0.13.19
+      Renamed from ``LIBRA_OPT_NO_RTTI``, which still works but is deprecated.
+
 .. cmake:variable:: LIBRA_STDLIB
 
    :default: UNDEFINED; use compiler built-in default.
@@ -503,15 +578,17 @@ Build optimization
    - ``CXX`` - Use libc++, if the compiler supports it.
    - ``STDCXX`` - Use libstdc++, if the compiler supports it.
 
+   libc++ and libstdc++ are not ABI-compatible, so consumers must use the same
+   one when standard library types appear in the library's API.
 
-.. cmake:variable:: LIBRA_OPT_REPORT
+.. cmake:variable:: LIBRA_GLOBAL_32BIT
 
    :default: NO
    :type: CACHE BOOL
 
-   Enable compiler-generated reports for optimizations performed, as well as
-   suggestions for further optimizations.
+   Build everything in 32-bit mode instead of toolchain default. Use with care.
 
+   .. versionchanged:: 0.13.15
 
 Toolchain/compiler
 ==================
@@ -556,15 +633,6 @@ Toolchain/compiler
    ``CMAKE_CXX_FLAGS_<build type>`` to all C++ files. Use with care.
 
    .. versionchanged:: 0.9.14
-
-.. cmake:variable:: LIBRA_GLOBAL_32BIT
-
-   :default: NO
-   :type: CACHE BOOL
-
-   Build everything in 32-bit mode instead of toolchain default. Use with care.
-
-   .. versionchanged:: 0.13.15
 
 Build tooling
 =============

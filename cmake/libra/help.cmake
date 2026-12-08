@@ -150,6 +150,7 @@ endfunction()
   ``LIBRA_COVERAGE``                ``coverage``
   ``LIBRA_ANALYSIS``                ``analysis``
   ``LIBRA_FORMAT``                  ``format``
+  ``LIBRA_ABI``                     ``abi``
   *(anything else)*                 ``other``
   ================================  ===========
 
@@ -178,6 +179,10 @@ function(_libra_help_option_to_category _option _out_var)
   elseif(_option STREQUAL "LIBRA_FORMAT")
     set(${_out_var}
         "format"
+        PARENT_SCOPE)
+  elseif(_option STREQUAL "LIBRA_ABI")
+    set(${_out_var}
+        "abi"
         PARENT_SCOPE)
   else()
     set(${_out_var}

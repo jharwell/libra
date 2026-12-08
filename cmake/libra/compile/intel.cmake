@@ -196,15 +196,14 @@ endif()
 #[[.rst:
 .. cmake:variable:: LIBRA_OPT_INLINE_INTEL
 
-If enabled: ``-fno-semantic-interposition, -fvisibility=hidden,-fvisibility-inlines-hidden``.
+If enabled: ``-fno-semantic-interposition``.
+
+.. versionchanged:: 0.13.19
+   No longer adds ``-fvisibility=hidden -fvisibility-inlines-hidden``; symbol
+   visibility is set by :cmake:variable:`LIBRA_VISIBILITY`.
 ]]
 if(LIBRA_OPT_INLINE)
-  list(
-    APPEND
-    _LIBRA_OPT_COMPILE_OPTIONS
-    -fno-semantic-interposition
-    -fvisibility=hidden
-    -fvisibility-inlines-hidden)
+  list(APPEND _LIBRA_OPT_COMPILE_OPTIONS -fno-semantic-interposition)
 endif()
 
 #[[.rst:
@@ -223,20 +222,20 @@ if(LIBRA_OPT_LINKER)
 endif()
 
 #[[.rst:
-.. cmake:variable:: LIBRA_OPT_NO_EXCEPTIONS_INTEL
+.. cmake:variable:: LIBRA_NO_EXCEPTIONS_INTEL
 
 If enabled: ``-fno-exceptions``. C++ only.
 ]]
-if(LIBRA_OPT_NO_EXCEPTIONS)
+if(LIBRA_NO_EXCEPTIONS)
   list(APPEND _LIBRA_OPT_COMPILE_OPTIONS -fno-exceptions)
 endif()
 
 #[[.rst:
-.. cmake:variable:: LIBRA_OPT_NO_RTTI_INTEL
+.. cmake:variable:: LIBRA_NO_RTTI_INTEL
 
 If enabled: ``-fno-rtti``. C++ only.
 ]]
-if(LIBRA_OPT_NO_RTTI)
+if(LIBRA_NO_RTTI)
   list(APPEND _LIBRA_OPT_COMPILE_OPTIONS -fno-rtti)
 endif()
 

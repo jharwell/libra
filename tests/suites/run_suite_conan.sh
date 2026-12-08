@@ -77,8 +77,8 @@ exec bats -j $(nproc) "$@" \
   "${TESTS_DIR}/LIBRA_OPT_FAST_MATH.bats" \
   "${TESTS_DIR}/LIBRA_OPT_INLINE.bats" \
   "${TESTS_DIR}/LIBRA_OPT_LINKER.bats" \
-  "${TESTS_DIR}/LIBRA_OPT_NO_RTTI.bats" \
-  "${TESTS_DIR}/LIBRA_OPT_NO_EXCEPTIONS.bats" \
+  "${TESTS_DIR}/LIBRA_NO_RTTI.bats" \
+  "${TESTS_DIR}/LIBRA_NO_EXCEPTIONS.bats" \
   "${TESTS_DIR}/LIBRA_OPT_REPORT.bats" \
   "${TESTS_DIR}/LIBRA_NO_CCACHE.bats" \
   "${TESTS_DIR}/LIBRA_PGO.bats" \

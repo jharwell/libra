@@ -31,6 +31,10 @@ add_test(NAME libra.sample_export
          COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_LIST_DIR}/sample_export -B
                  ${CMAKE_BINARY_DIR}/sample_export ${SAMPLE_CMAKE_ARGS})
 
+add_test(NAME libra.sample_abi
+         COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_LIST_DIR}/sample_abi -B
+                 ${CMAKE_BINARY_DIR}/sample_abi ${SAMPLE_CMAKE_ARGS})
+
 add_test(NAME libra.sample_consumer
          COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_LIST_DIR}/sample_consumer
                  -B ${CMAKE_BINARY_DIR}/sample_consumer ${SAMPLE_CMAKE_ARGS})

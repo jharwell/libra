@@ -608,6 +608,10 @@ endfunction()
    with :cmake:command:`add_library` or :cmake:command:`add_executable`. Must be
    a target for which :cmake:command:`libra_configure_exports` has already been
    called.
+
+  :param NAMESPACE: The prefix to use for installed/exported targets, defaulting
+   to ``<target>::``
+
   The target is installed with:
 
   - Libraries: ``${CMAKE_INSTALL_LIBDIR}``
@@ -669,7 +673,7 @@ function(libra_install_target)
   cmake_parse_arguments(
     ARG
     ""
-    "TARGET"
+    "TARGET;NAMESPACE"
     ""
     ${ARGN})
 
@@ -681,7 +685,9 @@ function(libra_install_target)
   if(NOT ARG_TARGET)
     libra_error("libra_install_target: TARGET is required")
   endif()
-
+  if(NOT ARG_NAMESPACE)
+    set(ARG_NAMESPACE ${ARG_TARGET}::)
+  endif()
   if(NOT TARGET ${ARG_TARGET})
     libra_error("libra_install_target: Target '${ARG_TARGET}' does not exist.")
   endif()
@@ -716,6 +722,9 @@ function(libra_install_target)
   endif()
 
   # Install .so and .a libraries
+  #
+  # If the target sets the PUBLIC_HEADER property, then this will install the
+  # headers. But most targets don't set this property.
   install(
     TARGETS ${ARG_TARGET}
     EXPORT ${ARG_TARGET}-exports
@@ -723,15 +732,13 @@ function(libra_install_target)
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-            # If the target sets the PUBLIC_HEADER property, then this will
-            # install the headers. But most targets don't set this property.
     PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
   install(
     EXPORT ${ARG_TARGET}-exports
     FILE ${ARG_TARGET}-exports.cmake
     DESTINATION lib/cmake/${ARG_TARGET}
-    NAMESPACE ${ARG_TARGET}::)
+    NAMESPACE ${ARG_NAMESPACE}::)
 
   libra_message(STATUS "Registered target ${ARG_TARGET} for install")
   list(APPEND CMAKE_MESSAGE_INDENT " ")

@@ -238,3 +238,51 @@ function(_libra_register_custom_target NAME OPTIONS TOOL)
     file(APPEND "${_targets_file}" "set([[${TOOL}]] [[${_tool_val}]])\n")
   endif()
 endfunction()
+
+#[[.rst:
+.. cmake:command:: _libra_migrate_variable
+
+  Carry the value of a renamed LIBRA variable over to its new name, with a
+  deprecation warning.
+
+  If ``OLD`` is a cache variable (e.g. passed with ``-D``), its value is written
+  to the ``NEW`` cache variable and ``OLD`` is removed from the cache, so the
+  warning appears once and a later ``-D<NEW>`` is not overridden on
+  reconfigure. If ``OLD`` is a normal variable (e.g. set in
+  ``project-local.cmake``), ``NEW`` is set as a normal variable in the caller's
+  scope. Call it once before ``project-local.cmake`` is included and once after,
+  to catch both cases.
+
+  :param OLD: The deprecated variable name.
+
+  :param NEW: The variable name which replaces it.
+
+  :param VERSION: The LIBRA version which deprecated ``OLD``.
+]]
+macro(_libra_migrate_variable OLD NEW VERSION)
+  if(DEFINED ${OLD})
+    libra_message(
+      DEPRECATION
+      "${OLD} is deprecated since LIBRA ${VERSION}. Use ${NEW} instead."
+      "${OLD} will be removed in a future release.")
+    if(DEFINED CACHE{${OLD}})
+      get_property(
+        _libra_migrate_type
+        CACHE ${NEW}
+        PROPERTY TYPE)
+      if(NOT _libra_migrate_type)
+        set(_libra_migrate_type BOOL)
+      endif()
+      set(${NEW}
+          "$CACHE{${OLD}}"
+          CACHE ${_libra_migrate_type} "" FORCE)
+      unset(${OLD} CACHE)
+      unset(_libra_migrate_type)
+    endif()
+
+    if(DEFINED ${OLD})
+      set(${NEW} "${${OLD}}")
+      unset(${OLD})
+    endif()
+  endif()
+endmacro()

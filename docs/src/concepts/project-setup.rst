@@ -128,6 +128,7 @@ conventions:
    ├── src/                      ← .cpp / .c files .hpp/.h private headers (auto-discovered)
    ├── include/                  ← .hpp / .h public headers (auto-discovered)
    ├── tests/                    ← test files (auto-discovered by suffix)
+   ├── abi/                      ← ABI baseline files (LIBRA_ABI=ON)
    └── docs/
        ├── Doxyfile.in           ← doxygen configuration (LIBRA_DOCS=ON)
        └── conf.py               ← sphinx configuration (LIBRA_DOCS=ON)
