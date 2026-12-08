@@ -32,6 +32,7 @@ pub fn run(ctx: &runner::Context, args: CiArgs) -> anyhow::Result<()> {
     debug!("Begin");
 
     let preset = preset::resolve(ctx, Some("ci"))?;
+    let bdir = cmake::ensure_binary_dir(&preset)?;
 
     for f in ["CMakeUserPresets.json", "CMakePresets.json"] {
         if preset::workflow_preset_exists(f, &preset)? {
@@ -41,17 +42,17 @@ pub fn run(ctx: &runner::Context, args: CiArgs) -> anyhow::Result<()> {
         }
     }
     warn!("No ci workflow preset found--falling back to manual steps");
-    cmake::ensure_configured(&ctx, &preset, &args.configure)?;
+    cmake::ensure_configured(&ctx, &preset, &bdir, &args.configure)?;
 
     if !ctx.dry_run {
-        cmake::ensure_libra_feature_enabled(ctx, &preset, "LIBRA_COVERAGE")?;
-        cmake::ensure_libra_feature_enabled(ctx, &preset, "LIBRA_TESTS")?;
+        cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_COVERAGE")?;
+        cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_TESTS")?;
     }
 
     let test_target = if ctx.dry_run {
         "all-tests"
     } else {
-        match cmake::target_status("all-tests", &preset)? {
+        match cmake::target_status("all-tests", &preset, &bdir)? {
             cmake::TargetStatus::Unavailable(reason) => {
                 anyhow::bail!("CI target all-tests does not exist! Reason: {}", reason);
             }
@@ -62,7 +63,7 @@ pub fn run(ctx: &runner::Context, args: CiArgs) -> anyhow::Result<()> {
     let check_target = if ctx.dry_run {
         "gcovr-check"
     } else {
-        match cmake::target_status("gcovr-check", &preset)? {
+        match cmake::target_status("gcovr-check", &preset, &bdir)? {
             cmake::TargetStatus::Unavailable(reason) => {
                 anyhow::bail!("CI target gcovr-check does not exist! Reason: {}", reason);
             }

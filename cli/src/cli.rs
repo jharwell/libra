@@ -7,7 +7,7 @@
 
 // Imports
 use crate::command::{
-    analyze, build, ci, clean, coverage, docs, doctor, format, generate, info, init, install,
+    abi, analyze, build, ci, clean, coverage, docs, doctor, format, generate, info, init, install,
     package, preset, test, version,
 };
 use clap::{Parser, Subcommand};
@@ -145,6 +145,9 @@ pub enum Command {
 
     /// Build distributable system packages (.deb, .rpm)
     Package(package::PackageArgs),
+
+    /// Build or verify project ABI info
+    ABI(abi::ABIArgs),
 
     /// Manage the project version
     Version(version::VersionArgs),
