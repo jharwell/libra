@@ -25,16 +25,20 @@ project(
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/libra/package/install.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/libra/package/deploy.cmake)
 
-# Configure cmake config export for install
-libra_configure_exports(TARGET ${PROJECT_NAME} COMPATIBILITY SameMinorVersion)
+# Configure cmake config export for install, but only when running in THIS repo.
+# Consumer projects using LIBRA don't need to install it in order for THEIR
+# consumers to work.
+if(PROJECT_IS_TOP_LEVEL)
+  libra_configure_exports(TARGET ${PROJECT_NAME} COMPATIBILITY SameMinorVersion)
 
-libra_install_cmake_modules(TARGET ${PROJECT_NAME} FILES_OR_DIRS
-                            ${CMAKE_CURRENT_SOURCE_DIR}/cmake/libra)
+  libra_install_cmake_modules(TARGET ${PROJECT_NAME} FILES_OR_DIRS
+                              ${CMAKE_CURRENT_SOURCE_DIR}/cmake/libra)
 
-# The ../ is necessary to get the dotfiles to be found in the various places.
-# Easier to make the change here than to try and figure out how to get conan to
-# conform to what cmake does by default.
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/dots DESTINATION lib/cmake/..)
+  # The ../ is necessary to get the dotfiles to be found in the various places.
+  # Easier to make the change here than to try and figure out how to get conan
+  # to conform to what cmake does by default.
+  install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/dots DESTINATION lib/cmake/..)
+endif()
 
 # ##############################################################################
 # Deployment

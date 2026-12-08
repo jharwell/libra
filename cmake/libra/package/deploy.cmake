@@ -99,7 +99,7 @@ macro(
   if(NOT README)
     libra_message(
       WARNING "libra_configure_cpack: No README file found (tried README*)\n"
-      "  A README file is recommended for package generation")
+      "  A README file is recommended for package generation.")
   endif()
 
   # ============================================================================

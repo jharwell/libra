@@ -81,9 +81,10 @@ endfunction()
 .. cmake:command:: _libra_define_export_symbol
 
    If NAME is a shared or module library, compile it with the project's export
-   symbol defined; see LIBRA_EXPORT_SYMBOL. CMake defines <target>_EXPORTS by
-   itself, but that differs for each of a project's libraries, so a header
-   shared between them can't test for it.
+   symbol defined; see :cmake:variable:`LIBRA_EXPORT_SYMBOL`. CMake defines
+   <target>_EXPORTS by itself, but that differs for each of a project's
+   libraries, so a header shared between them can't test for it. This matters
+   for some component-based libraries.
 ]]
 function(_libra_define_export_symbol NAME)
   get_target_property(_type ${NAME} TYPE)
