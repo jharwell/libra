@@ -67,6 +67,7 @@ endif()
 option(LIBRA_COVERAGE "Compile with code coverage instrumentation" OFF)
 
 option(LIBRA_DOCS "Enable documentation build" OFF)
+option(LIBRA_ABI "Enable ABI checking build" OFF)
 option(
   LIBRA_VALGRIND_COMPAT
   "Disable some compiler instructions so 64-bit code can robustly be run under valgrind"
@@ -139,7 +140,9 @@ set(LIBRA_ERL
       STRING
       "{NONE, ERROR, WARN, INFO, DEBUG, TRACE, ALL, INHERIT} Set the logging level"
 )
-
+set(LIBRA_ABI_BASELINE_DIR
+    "${PROJECT_SOURCE_DIR}/abi"
+    CACHE STRING "The location of project ABI info")
 set(LIBRA_FORTIFY
     ${LIBRA_FORTIFY_DEFAULT}
     CACHE STRING "{NONE, STACK, SOURCE, ALL")

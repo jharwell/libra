@@ -25,7 +25,10 @@ include(libra/compile/standard)
    :cmake:variable:`LIBRA_EXPORT_SYMBOL` defined (default
    ``<PROJECT_NAME>_EXPORTS``, uppercased), so the project's export macro
    works in every library it builds, components included. CMake's own
-   per-target ``<target>_EXPORTS`` is still defined too.
+   per-target ``<target>_EXPORTS`` is still defined too. If
+   :cmake:version:`LIBRA_SOVERSION` is defined for the SHARED/MODULE library,
+   then the ``SOVERSION`` property is defined for the library, so that
+   installation/deployment w.r.t. API/ABI versioning works properly.
 
    .. versionchanged:: 0.13.4
       Defines :cmake:variable:`LIBRA_EXPORT_SYMBOL` for shared libraries.
@@ -73,6 +76,16 @@ function(libra_add_library)
   set(_LIBRA_TARGET_OWNER_${NAME}
       "${PROJECT_NAME}"
       CACHE INTERNAL "")
+  get_target_property(_type ${NAME} TYPE)
+  if(_type MATCHES "^(SHARED|MODULE)_LIBRARY$")
+    # LIBRA_SOVERSION; see reference/project-local.rst.
+    if(DEFINED LIBRA_SOVERSION
+       AND NOT "${LIBRA_SOVERSION}" STREQUAL ""
+       AND NOT "${LIBRA_SOVERSION}" MATCHES "^[0-9]+(\\.[0-9]+)*$")
+      libra_error("Bad LIBRA_SOVERSION '${LIBRA_SOVERSION}'. Must be a version"
+                  "number, e.g. 1 or 0.3.")
+    endif()
+  endif()
   _libra_configure_standard(${NAME})
   _libra_define_export_symbol(${NAME})
 endfunction()

@@ -14,7 +14,6 @@ use crate::runner;
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
 #[derive(clap::Args, Debug)]
 pub struct CommonArgs {
     /// Continue building after errors. Only valid with {Ninja, Unix Makefiles}

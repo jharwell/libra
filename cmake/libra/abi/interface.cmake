@@ -74,15 +74,6 @@ endif()
 # ##############################################################################
 # SONAME
 # ##############################################################################
-
-# LIBRA_SOVERSION; see reference/project-local.rst.
-if(DEFINED LIBRA_SOVERSION
-   AND NOT "${LIBRA_SOVERSION}" STREQUAL ""
-   AND NOT "${LIBRA_SOVERSION}" MATCHES "^[0-9]+(\\.[0-9]+)*$")
-  libra_error("Bad LIBRA_SOVERSION '${LIBRA_SOVERSION}'. Must be a version"
-              "number, e.g. 1 or 0.3.")
-endif()
-
 foreach(_target ${_libra_iface_shared})
   get_target_property(_version ${_target} VERSION)
   get_target_property(_soversion ${_target} SOVERSION)

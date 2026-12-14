@@ -181,6 +181,17 @@ part of the ABI.
 
    .. versionadded:: 0.13.19
 
+
+.. cmake:variable:: LIBRA_ABI_BASELINE_DIR
+
+   Location where ABI info will be stored to for baselining, and where
+   non-baseline operations will look for the baseline to compare against.
+
+   :default: :cmake:variable:`PROJECT_SOURCE_DIR/abi`.
+
+   .. versionadded:: 0.13.19
+
+
 Source Discovery
 ----------------
 

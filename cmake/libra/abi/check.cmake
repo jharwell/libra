@@ -45,8 +45,6 @@ if(NOT abidiff_EXECUTABLE)
 endif()
 list(POP_BACK CMAKE_MESSAGE_INDENT)
 
-set(_LIBRA_ABI_BASELINE_DIR "${PROJECT_SOURCE_DIR}/abi")
-
 set(_libra_abi_suppr_args)
 foreach(_file ${LIBRA_ABI_SUPPRESSIONS})
   if(NOT IS_ABSOLUTE "${_file}")
@@ -90,13 +88,15 @@ if(abidw_EXECUTABLE)
 
     add_custom_target(
       abi-dump-${_target}
-      COMMAND ${CMAKE_COMMAND} -E make_directory ${LIBRA_ABI_BASELINE_DIR}
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${LIBRA_ABI_BASELINE_DIR}"
       COMMAND
         ${abidw_EXECUTABLE} --headers-dir ${_headers} --drop-private-types
         --no-corpus-path --no-comp-dir-path ${_libra_abi_suppr_args} --out-file
-        ${_LIBRA_ABI_BASELINE_DIR}/${_target}.abi $<TARGET_FILE:${_target}>
+        ${LIBRA_ABI_BASELINE_DIR}/${_target}-v${PROJECT_VERSION}.abi
+        $<TARGET_FILE:${_target}>
       DEPENDS ${_target}
-      COMMENT "Writing ABI baseline ${_LIBRA_ABI_BASELINE_DIR}/${_target}.abi"
+      COMMENT
+        "Writing ABI baseline ${LIBRA_ABI_BASELINE_DIR}/${_target}-v${PROJECT_VERSION}.abi"
       VERBATIM)
     add_dependencies(abi-dump abi-dump-${_target})
   endforeach()
@@ -117,12 +117,12 @@ if(abidiff_EXECUTABLE)
       abi-check-${_target}
       COMMAND
         ${CMAKE_COMMAND} -DABIDIFF=${abidiff_EXECUTABLE} -DTARGET=${_target}
-        -DBASELINE=${_LIBRA_ABI_BASELINE_DIR}/${_target}.abi
+        -DBASELINE=${LIBRA_ABI_BASELINE_DIR}/${_target}-v${PROJECT_VERSION}.abi
         -DLIBRARY=$<TARGET_FILE:${_target}>
         -DSONAME=$<TARGET_SONAME_FILE_NAME:${_target}> -DHEADERS=${_headers}
         -DSUPPRESSIONS=${_suppr} -P ${CMAKE_CURRENT_LIST_DIR}/abidiff.cmake
       DEPENDS ${_target}
-      COMMENT "Checking ABI of ${_target}"
+      COMMENT "Checking ABI of ${_target}-v${PROJECT_VERSION}"
       VERBATIM)
     add_dependencies(abi-check abi-check-${_target})
   endforeach()
