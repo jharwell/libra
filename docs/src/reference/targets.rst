@@ -8,9 +8,10 @@
 Target reference
 ================
 
-All LIBRA build targets. Targets are only defined for the top-level
-CMake ``project()`` — dependent projects that also use LIBRA are
-unaffected.
+All LIBRA build targets. Targets are only defined for the top-level CMake
+``project()`` — dependent projects that also use LIBRA are unaffected. See
+:cmake:command:`libra_add_library()` and :cmake:command:`libra_add_executable()`
+for more info on what LIBRA properties automatically sets for targets.
 
 For a conceptual overview of how targets are organised and the
 availability model, see :ref:`concepts/targets`. For common workflows

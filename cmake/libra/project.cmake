@@ -224,6 +224,7 @@ if("${LIBRA_DRIVER}" MATCHES "CONAN")
 else()
   if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT
                                                             LIBRA_NO_PACKAGING)
+    libra_message("Disable packaging capabilities by request")
     include(libra/package/components)
     include(libra/package/install)
     include(libra/package/deploy)
@@ -267,7 +268,8 @@ set(${PROJECT_NAME}_TESTS_PATH ${${PROJECT_NAME}_DIR}/tests)
 file(GLOB_RECURSE ${PROJECT_NAME}_C_SRC ${${PROJECT_NAME}_SRC_PATH}/*.c)
 file(GLOB_RECURSE ${PROJECT_NAME}_CXX_SRC ${${PROJECT_NAME}_SRC_PATH}/*.cpp)
 file(GLOB_RECURSE ${PROJECT_NAME}_C_HEADERS ${${PROJECT_NAME}_INC_PATH}/*.h)
-file(GLOB_RECURSE ${PROJECT_NAME}_CXX_HEADERS ${${PROJECT_NAME}_INC_PATH}/*.hpp)
+file(GLOB_RECURSE ${PROJECT_NAME}_CXX_HEADERS ${${PROJECT_NAME}_INC_PATH}/*.hpp
+     ${${PROJECT_NAME}_SRC_PATH}/*.hpp)
 file(GLOB_RECURSE ${PROJECT_NAME}_CXX_TESTS_SRC
      ${${PROJECT_NAME}_TESTS_PATH}/*.cpp)
 file(GLOB_RECURSE ${PROJECT_NAME}_CXX_TESTS_HEADERS

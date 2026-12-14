@@ -60,7 +60,7 @@ if(LIBRA_WERROR)
 endif()
 
 if(NOT DEFINED LIBRA_C_DIAG_CANDIDATES)
-  libra_message(STATUS "Using LIBRA diagnostic candidates for C compiler")
+  libra_message(STATUS "Checking LIBRA diagnostic candidates for C compiler")
   set(LIBRA_C_DIAG_CANDIDATES
       ${_LIBRA_BASE_DIAG_CANDIDATES}
       -Wstrict-prototypes
@@ -69,8 +69,27 @@ if(NOT DEFINED LIBRA_C_DIAG_CANDIDATES)
       -Wnested-externs
       -Wnull-dereference)
 else()
-  libra_message(STATUS "Using provided diagnostic candidates for C compiler")
+  libra_message(STATUS "Checking provided diagnostic candidates for C compiler")
 endif()
+
+set(_LIBRA_C_DIAG_OPTIONS)
+foreach(flag ${LIBRA_C_DIAG_CANDIDATES})
+  # Options of the form -foption=value confuse the cmake flag checker and result
+  # in multiple flags being checked on each invocation. So change the variable
+  # name that the result of the check is assigned to.
+  string(REGEX REPLACE "[-=]" "_" checked_flag_output ${flag})
+
+  # A project can be C/C++ only
+  if(CMAKE_C_COMPILER_LOADED)
+    check_c_compiler_flag(${flag}
+                          _LIBRA_C_COMPILER_SUPPORTS_${checked_flag_output})
+  endif()
+
+  if(_LIBRA_C_COMPILER_SUPPORTS_${checked_flag_output})
+    libra_message(DEBUG "${CMAKE_C_COMPILER} supports ${flag}")
+    list(APPEND _LIBRA_C_DIAG_OPTIONS ${flag})
+  endif()
+endforeach()
 
 if(NOT DEFINED LIBRA_CXX_DIAG_CANDIDATES)
   libra_message(STATUS "Using LIBRA diagnostic candidates for C++ compiler")
@@ -91,35 +110,17 @@ if(NOT DEFINED LIBRA_CXX_DIAG_CANDIDATES)
       -Wuseless-cast)
   if(LIBRA_ANALYSIS)
     string(
-      CONCAT _msg "Skipping adding "
-             "-f{diagnostics-all-candidates,concepts-diagnostics-depth} for g++"
-             "--analysis enabled")
+      CONCAT
+        _msg
+        "Skip adding -f{diagnostics-all-candidates,concepts-diagnostics-depth} for g++"
+        "--analysis enabled")
     libra_message(STATUS "${_msg}")
   else()
-    # list(APPEND LIBRA_CXX_DIAG_CANDIDATES -fdiagnostics-all-candidates)
     list(APPEND LIBRA_CXX_DIAG_CANDIDATES -fconcepts-diagnostics-depth=10)
   endif()
 else()
   libra_message(STATUS "Using provided diagnostic candidates for C++ compiler")
 endif()
-
-set(_LIBRA_C_DIAG_OPTIONS)
-foreach(flag ${LIBRA_C_DIAG_CANDIDATES})
-  # Options of the form -foption=value confuse the cmake flag checker and result
-  # in multiple flags being checked on each invocation. So change the variable
-  # name that the result of the check is assigned to.
-  string(REGEX REPLACE "[-=]" "_" checked_flag_output ${flag})
-
-  # A project can be C/C++ only
-  if(CMAKE_C_COMPILER_LOADED)
-    check_c_compiler_flag(${flag}
-                          _LIBRA_C_COMPILER_SUPPORTS_${checked_flag_output})
-  endif()
-
-  if(_LIBRA_C_COMPILER_SUPPORTS_${checked_flag_output})
-    list(APPEND _LIBRA_C_DIAG_OPTIONS ${flag})
-  endif()
-endforeach()
 
 set(_LIBRA_CXX_DIAG_OPTIONS)
 foreach(flag ${LIBRA_CXX_DIAG_CANDIDATES})
@@ -135,6 +136,7 @@ foreach(flag ${LIBRA_CXX_DIAG_CANDIDATES})
   endif()
 
   if(_LIBRA_CXX_COMPILER_SUPPORTS_${checked_flag_output})
+    libra_message(DEBUG "${CMAKE_CXX_COMPILER} supports ${flag}")
     list(APPEND _LIBRA_CXX_DIAG_OPTIONS ${flag})
   endif()
 endforeach()

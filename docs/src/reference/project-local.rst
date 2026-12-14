@@ -200,6 +200,11 @@ Source Discovery
 
    Glob containing all C++ header files.
 
+   .. versionchanged:: 0.13.19
+
+      This now C++ under both ``include/`` and ``src/``; previously it contained
+      only the headers under ``include/``.
+
 .. NOTE:: See :ref:`design/philosophy/globbing` for rationale on why globs are
           used, contrary to common cmake guidance.
 

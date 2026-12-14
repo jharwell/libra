@@ -51,23 +51,10 @@ if(LIBRA_WERROR)
 endif()
 
 if(NOT DEFINED LIBRA_C_DIAG_CANDIDATES)
-  libra_message(STATUS "Using LIBRA diagnostic candidates for C compiler")
+  libra_message(STATUS "Checking LIBRA diagnostic candidates for C compiler")
   set(LIBRA_C_DIAG_CANDIDATES ${_LIBRA_BASE_DIAG_CANDIDATES})
 else()
-  libra_message(STATUS "Using provided diagnostic candidates for C compiler")
-endif()
-
-if(NOT DEFINED LIBRA_CXX_DIAG_CANDIDATES)
-  libra_message(STATUS "Using LIBRA diagnostic candidates for C++ compiler")
-  set(LIBRA_CXX_DIAG_CANDIDATES
-      ${_LIBRA_BASE_DIAG_CANDIDATES}
-      -fdiagnostics-show-template-tree
-      -Wno-c++98-compat
-      -Wno-c++98-compat-pedantic
-      -Wno-c99-extensions)
-
-else()
-  libra_message(STATUS "Using provided diagnostic candidates for C++ compiler")
+  libra_message(STATUS "Checking provided diagnostic candidates for C compiler")
 endif()
 
 set(_LIBRA_C_DIAG_OPTIONS)
@@ -84,9 +71,24 @@ foreach(flag ${LIBRA_C_DIAG_CANDIDATES})
   endif()
 
   if(_LIBRA_C_COMPILER_SUPPORTS_${checked_flag_output})
+    libra_message(DEBUG "${CMAKE_C_COMPILER} supports ${flag}")
     list(APPEND _LIBRA_C_DIAG_OPTIONS ${flag})
   endif()
 endforeach()
+
+if(NOT DEFINED LIBRA_CXX_DIAG_CANDIDATES)
+  libra_message(STATUS "Checking LIBRA diagnostic candidates for C++ compiler")
+  set(LIBRA_CXX_DIAG_CANDIDATES
+      ${_LIBRA_BASE_DIAG_CANDIDATES}
+      -fdiagnostics-show-template-tree
+      -Wno-c++98-compat
+      -Wno-c++98-compat-pedantic
+      -Wno-c99-extensions)
+
+else()
+  libra_message(STATUS
+                "Checking provided diagnostic candidates for C++ compiler")
+endif()
 
 set(_LIBRA_CXX_DIAG_OPTIONS)
 foreach(flag ${LIBRA_CXX_DIAG_CANDIDATES})
@@ -102,6 +104,7 @@ foreach(flag ${LIBRA_CXX_DIAG_CANDIDATES})
   endif()
 
   if(_LIBRA_CXX_COMPILER_SUPPORTS_${checked_flag_output})
+    libra_message(DEBUG "${CMAKE_CXX_COMPILER} supports ${flag}")
     list(APPEND _LIBRA_CXX_DIAG_OPTIONS ${flag})
   endif()
 endforeach()

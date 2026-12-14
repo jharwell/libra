@@ -138,6 +138,9 @@ function(enable_single_compiled_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
 
   # Define the test executable
   add_executable(${test_name} EXCLUDE_FROM_ALL ${t})
+  # Test might depend on headers under <repo root>/tests
+  target_include_directories(${test_name} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
   _libra_configure_standard(${test_name})
   set_target_properties(
     ${test_name}
