@@ -131,7 +131,7 @@ soname() {
 
     # SONAME: unversioned, and no warnings about it
     run readelf -d "$lib"
-    assert_output --partial "Library soname: [libsample_abi_dep.so]"
+    assert_output --partial "Library soname: [libsample_abi_dep.so.1]"
 
     run cmake "$test_dir"
     assert_success

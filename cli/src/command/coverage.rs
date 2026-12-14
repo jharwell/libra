@@ -74,6 +74,7 @@ pub struct CoverageArgs {
 // ---------------------------------------------------------------------------
 fn ensure_target<T: clap::ValueEnum>(
     preset: &str,
+    bdir: &std::path::PathBuf,
     is_report: bool,
     dry_run: bool,
     slug: &T,
@@ -92,7 +93,7 @@ fn ensure_target<T: clap::ValueEnum>(
     }
     debug!("Checking target '{target}' existence");
 
-    let status = cmake::target_status(&target, preset)
+    let status = cmake::target_status(&target, &preset, &bdir)
         .with_context(|| format!("Failed to get status for target '{:?}'", target))?;
 
     match status {
@@ -106,8 +107,14 @@ fn ensure_target<T: clap::ValueEnum>(
     }
 }
 
-fn run_html(ctx: &runner::Context, preset: &str, html: HtmlType, open: bool) -> anyhow::Result<()> {
-    let target = ensure_target(preset, true, ctx.dry_run, &html)?;
+fn run_html(
+    ctx: &runner::Context,
+    preset: &str,
+    bdir: &std::path::PathBuf,
+    html: HtmlType,
+    open: bool,
+) -> anyhow::Result<()> {
+    let target = ensure_target(preset, bdir, true, ctx.dry_run, &html)?;
 
     ctx.run(cmake::base_build(preset).args(["--target", &target]))?;
 
@@ -125,8 +132,13 @@ fn run_html(ctx: &runner::Context, preset: &str, html: HtmlType, open: bool) -> 
     Ok(())
 }
 
-fn run_check(ctx: &runner::Context, preset: &str, check: CheckType) -> anyhow::Result<()> {
-    let target = ensure_target(preset, false, ctx.dry_run, &check)?;
+fn run_check(
+    ctx: &runner::Context,
+    preset: &str,
+    bdir: &std::path::PathBuf,
+    check: CheckType,
+) -> anyhow::Result<()> {
+    let target = ensure_target(preset, bdir, false, ctx.dry_run, &check)?;
 
     ctx.run(cmake::base_build(preset).args(["--target", &target]))?;
     Ok(())
@@ -141,20 +153,21 @@ pub fn run(ctx: &runner::Context, args: CoverageArgs) -> anyhow::Result<()> {
     debug!("Begin");
 
     let preset = preset::resolve(ctx, Some("coverage"))?;
+    let bdir = cmake::ensure_binary_dir(&preset)?;
 
-    cmake::ensure_configured(ctx, &preset, &args.configure)?;
+    cmake::ensure_configured(ctx, &preset, &bdir, &args.configure)?;
 
     if !ctx.dry_run {
-        cmake::ensure_libra_feature_enabled(ctx, &preset, "LIBRA_COVERAGE")?;
+        cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_COVERAGE")?;
     }
 
     let mut m = false;
     if let Some(html) = args.html {
-        run_html(ctx, &preset, html, args.open)?;
+        run_html(ctx, &preset, &bdir, html, args.open)?;
         m = true;
     }
     if let Some(check) = args.check {
-        run_check(ctx, &preset, check)?;
+        run_check(ctx, &preset, &bdir, check)?;
         m = true;
     }
     anyhow::ensure!(

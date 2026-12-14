@@ -12,6 +12,8 @@ use crate::cmake;
 use crate::preset;
 use crate::runner;
 
+use anyhow::Context;
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -52,15 +54,15 @@ pub struct ABIArgs {
 fn run_target(ctx: &runner::Context, args: &ABIArgs, target: &str) -> anyhow::Result<()> {
     preset::ensure_project_root(ctx)?;
     let preset = preset::resolve(ctx, Some("abi"))?;
+    let bdir = cmake::binary_dir(&preset)
+        .with_context(|| format!("Resolving binary directory for preset '{preset}'"))?;
 
-    debug!("Begin");
-
-    cmake::ensure_configured(ctx, &preset, &args.configure)?;
+    cmake::ensure_configured(ctx, &preset, &bdir, &args.configure)?;
 
     if !ctx.dry_run {
-        cmake::ensure_libra_feature_enabled(ctx, &preset, "LIBRA_ABI")?;
+        cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_ABI")?;
 
-        match cmake::target_status(target, &preset)? {
+        match cmake::target_status(target, &preset, &bdir)? {
             cmake::TargetStatus::Unavailable(reason) => {
                 anyhow::bail!("ABI target {} disabled (reason: {})", &target, reason);
             }
@@ -81,8 +83,6 @@ fn run_target(ctx: &runner::Context, args: &ABIArgs, target: &str) -> anyhow::Re
 // Public API
 // ---------------------------------------------------------------------------
 pub fn run(ctx: &runner::Context, args: ABIArgs) -> anyhow::Result<()> {
-    preset::ensure_project_root(ctx)?;
-
     debug!("Begin");
 
     match &args.command {

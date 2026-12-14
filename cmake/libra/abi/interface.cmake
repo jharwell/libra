@@ -79,7 +79,6 @@ foreach(_target ${_libra_iface_shared})
   get_target_property(_soversion ${_target} SOVERSION)
 
   if(NOT _soversion AND NOT "${LIBRA_SOVERSION}" STREQUAL "")
-    set_target_properties(${_target} PROPERTIES SOVERSION ${LIBRA_SOVERSION})
     set(_soversion ${LIBRA_SOVERSION})
   endif()
 

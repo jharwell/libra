@@ -170,7 +170,7 @@ Quality Gates
    Not applied to MODULE libraries (plugins), which resolve symbols from their
    host, or when :cmake:variable:`LIBRA_SAN` is enabled, since sanitizer
    runtimes are linked into executables and leave their symbols undefined in
-   shared libraries. Nothing to do on macOS, where this is the default.
+   shared libraries.
 
    .. versionadded:: 0.13.19
 

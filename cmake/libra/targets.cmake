@@ -66,17 +66,24 @@ function(libra_add_library)
 
   endif()
   add_library(${NAME} ${_rest})
+  get_target_property(_type ${NAME} TYPE)
 
-  target_include_directories(
-    ${NAME}
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
-           $<INSTALL_INTERFACE:include>)
+  if(_type MATCHES "^INTERFACE_LIBRARY$")
+    target_include_directories(
+      ${NAME} INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                        $<INSTALL_INTERFACE:include>)
+  else()
+    target_include_directories(
+      ${NAME}
+      PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+             $<INSTALL_INTERFACE:include>
+      PRIVATE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
+  endif()
 
   set(_LIBRA_TARGET_OWNER_${NAME}
       "${PROJECT_NAME}"
       CACHE INTERNAL "")
-  get_target_property(_type ${NAME} TYPE)
+
   if(_type MATCHES "^(SHARED|MODULE)_LIBRARY$")
     # LIBRA_SOVERSION; see reference/project-local.rst.
     if(DEFINED LIBRA_SOVERSION
@@ -84,6 +91,10 @@ function(libra_add_library)
        AND NOT "${LIBRA_SOVERSION}" MATCHES "^[0-9]+(\\.[0-9]+)*$")
       libra_error("Bad LIBRA_SOVERSION '${LIBRA_SOVERSION}'. Must be a version"
                   "number, e.g. 1 or 0.3.")
+    endif()
+    if(NOT "${LIBRA_SOVERSION}" STREQUAL "")
+      set_target_properties(${NAME} PROPERTIES SOVERSION ${LIBRA_SOVERSION}
+                                               VERSION ${PROJECT_VERSION})
     endif()
   endif()
   _libra_configure_standard(${NAME})

@@ -23,61 +23,47 @@
 include(libra/messaging)
 include(libra/utils)
 
-if(NOT (LIBRA_ABI AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR))
-  return()
-endif()
+macro(_libra_abi_libs_calc)
+  set(_libra_abi_libs)
+  foreach(_target ${_LIBRA_TARGETS})
+    if(NOT TARGET ${_target})
+      continue()
+    endif()
+    get_target_property(_imported ${_target} IMPORTED)
+    get_target_property(_type ${_target} TYPE)
+    if(_imported
+       OR NOT _type STREQUAL "SHARED_LIBRARY"
+       OR NOT "${_LIBRA_TARGET_OWNER_${_target}}" STREQUAL "${PROJECT_NAME}")
+      continue()
+    endif()
+    list(APPEND _libra_abi_libs ${_target})
+  endforeach()
+endmacro()
 
-find_program(
-  abidw_EXECUTABLE
-  NAMES abidw
-  PATHS "${abidw_DIR}")
-find_program(
-  abidiff_EXECUTABLE
-  NAMES abidiff
-  PATHS "${abidiff_DIR}")
+function(_libra_abi_dump_configure)
+  find_program(
+    abidw_EXECUTABLE
+    NAMES abidw
+    PATHS "${abidw_DIR}")
 
-list(APPEND CMAKE_MESSAGE_INDENT " ")
-if(NOT abidw_EXECUTABLE)
-  libra_message(STATUS "abidw [disabled=notfound]")
-endif()
-if(NOT abidiff_EXECUTABLE)
-  libra_message(STATUS "abidiff [disabled=notfound]")
-endif()
-list(POP_BACK CMAKE_MESSAGE_INDENT)
-
-set(_libra_abi_suppr_args)
-foreach(_file ${LIBRA_ABI_SUPPRESSIONS})
-  if(NOT IS_ABSOLUTE "${_file}")
-    set(_file "${PROJECT_SOURCE_DIR}/${_file}")
+  list(APPEND CMAKE_MESSAGE_INDENT " ")
+  if(NOT abidw_EXECUTABLE)
+    libra_message(STATUS "abidw [disabled=notfound]")
+    return()
   endif()
-  list(APPEND _libra_abi_suppr_args --suppressions ${_file})
-endforeach()
+  list(POP_BACK CMAKE_MESSAGE_INDENT)
 
-set(_libra_abi_libs)
-foreach(_target ${_LIBRA_TARGETS})
-  if(NOT TARGET ${_target})
-    continue()
+  _libra_abi_libs_calc()
+
+  if(NOT _libra_abi_libs)
+    libra_message(STATUS "No shared libraries to dump")
+    return()
   endif()
-  get_target_property(_imported ${_target} IMPORTED)
-  get_target_property(_type ${_target} TYPE)
-  if(_imported
-     OR NOT _type STREQUAL "SHARED_LIBRARY"
-     OR NOT "${_LIBRA_TARGET_OWNER_${_target}}" STREQUAL "${PROJECT_NAME}")
-    continue()
-  endif()
-  list(APPEND _libra_abi_libs ${_target})
-endforeach()
 
-if(NOT _libra_abi_libs)
-  libra_message(STATUS "LIBRA_ABI: no shared libraries to check")
-  return()
-endif()
+  foreach(_target ${_libra_abi_libs})
+    target_compile_options(${_target} PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-g>)
+  endforeach()
 
-foreach(_target ${_libra_abi_libs})
-  target_compile_options(${_target} PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-g>)
-endforeach()
-
-if(abidw_EXECUTABLE)
   add_custom_target(abi-dump)
   set_target_properties(abi-dump PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
                                             EXCLUDE_FROM_ALL 1)
@@ -100,13 +86,38 @@ if(abidw_EXECUTABLE)
       VERBATIM)
     add_dependencies(abi-dump abi-dump-${_target})
   endforeach()
-endif()
+endfunction()
 
-if(abidiff_EXECUTABLE)
+function(_libra_abi_check_configure)
+  find_program(
+    abidiff_EXECUTABLE
+    NAMES abidiff
+    PATHS "${abidiff_DIR}")
+  if(NOT abidiff_EXECUTABLE)
+    libra_message(STATUS "abidiff [disabled=notfound]")
+    return()
+  endif()
+
+  list(POP_BACK CMAKE_MESSAGE_INDENT)
+
+  set(_libra_abi_suppr_args)
+  foreach(_file ${LIBRA_ABI_SUPPRESSIONS})
+    if(NOT IS_ABSOLUTE "${_file}")
+      set(_file "${PROJECT_SOURCE_DIR}/${_file}")
+    endif()
+    list(APPEND _libra_abi_suppr_args --suppressions ${_file})
+  endforeach()
+
   add_custom_target(abi-check)
   set_target_properties(abi-check PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
                                              EXCLUDE_FROM_ALL 1)
 
+  _libra_abi_libs_calc()
+  if(NOT _libra_abi_libs)
+    libra_message(STATUS "No shared libraries to check")
+    return()
+
+  endif()
   foreach(_target ${_libra_abi_libs})
     get_target_property(_srcdir ${_target} SOURCE_DIR)
     set(_headers "${_srcdir}/include")
@@ -126,10 +137,14 @@ if(abidiff_EXECUTABLE)
       VERBATIM)
     add_dependencies(abi-check abi-check-${_target})
   endforeach()
+  list(LENGTH _libra_abi_libs _len)
+  libra_message(STATUS "Registered ${_len} shared libraries for ABI checking")
+endfunction()
+
+if(LIBRA_ABI AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  _libra_abi_dump_configure()
+  _libra_register_custom_target(abi-dump LIBRA_ABI abidw_EXECUTABLE)
+
+  _libra_abi_check_configure()
+  _libra_register_custom_target(abi-check LIBRA_ABI abidiff_EXECUTABLE)
 endif()
-
-list(LENGTH _libra_abi_libs _len)
-libra_message(STATUS "Registered ${_len} shared libraries for ABI checking")
-
-_libra_register_custom_target(abi-dump LIBRA_ABI abidw_EXECUTABLE)
-_libra_register_custom_target(abi-check LIBRA_ABI abidiff_EXECUTABLE)

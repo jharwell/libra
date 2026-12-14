@@ -227,11 +227,12 @@ if("${LIBRA_DRIVER}" MATCHES "CONAN")
 else()
   if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT
                                                             LIBRA_NO_PACKAGING)
-    libra_message("Disable packaging capabilities by request")
     include(libra/package/components)
     include(libra/package/install)
     include(libra/package/deploy)
     include(libra/package/uninstall)
+  else()
+    libra_message(STATUS "Disable packaging capabilities by request")
   endif()
 endif()
 

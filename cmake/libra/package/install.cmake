@@ -70,8 +70,8 @@ function(libra_configure_exports)
   if(NOT ARG_TARGET)
     libra_error("libra_configure_exports: TARGET missing")
   endif()
-
   set(TARGET ${ARG_TARGET})
+
   if(NOT ARG_COMPATIBILITY)
     set(ARG_COMPATIBILITY "ExactVersion")
     libra_message(
@@ -79,9 +79,6 @@ function(libra_configure_exports)
       "COMPATABILITY not specified for ${ARG_TARGET}--defaulting to ExactVersion. Pass COMPATIBILITY <mode> to suppress this warning."
     )
   endif()
-  set(COMPATIBILITY ${ARG_COMPATIBILITY})
-
-  set(TARGET ${ARG_TARGET})
   set(COMPATIBILITY ${ARG_COMPATIBILITY})
 
   include(CMakePackageConfigHelpers)
@@ -104,7 +101,7 @@ function(libra_configure_exports)
 
   write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}-configVersion.cmake"
-    VERSION ${PROJECT_VERSION}
+    VERSION "${PROJECT_VERSION}"
     COMPATIBILITY ${COMPATIBILITY} # or AnyNewerVersion, ExactVersion, etc.
   )
 
@@ -485,9 +482,8 @@ function(libra_install_headers)
       WARNING
       "libra_install_headers: No .hpp or .h files found in ${ARG_DIRECTORY}\n"
       "  This directory will be installed but appears to be empty")
-  else()
-    list(LENGTH HEADER_CHECK NUM_HEADERS)
   endif()
+  list(LENGTH HEADER_CHECK NUM_HEADERS)
 
   # Relative, so `cmake --install --prefix` and CPack can relocate headers along
   # with everything else.
@@ -521,18 +517,25 @@ function(_libra_add_header_file_set TARGET)
   # Only libraries that are built here have headers to install.
   get_target_property(_imported ${TARGET} IMPORTED)
   get_target_property(_type ${TARGET} TYPE)
-  if(_imported OR NOT _type MATCHES "^(STATIC|SHARED|MODULE)_LIBRARY$")
+  if(_imported OR NOT _type MATCHES
+                  "^(STATIC|SHARED|MODULE|INTERFACE)_LIBRARY$")
     return()
   endif()
 
   # A file set the project declared itself wins.
   get_target_property(_existing ${TARGET} INTERFACE_HEADER_SETS)
   if(_existing)
+    libra_message(DEBUG
+                  "Skip generating header file set for ${TARGET}: self-defined")
     return()
   endif()
 
   get_target_property(_dirs ${TARGET} INTERFACE_INCLUDE_DIRECTORIES)
   if(NOT _dirs)
+    libra_message(
+      DEBUG
+      "Skip generating header file set for ${TARGET}: no interface include dirs"
+    )
     return()
   endif()
 
@@ -582,14 +585,20 @@ function(_libra_add_header_file_set TARGET)
   list(REMOVE_DUPLICATES _base_dirs)
   list(REMOVE_DUPLICATES _headers)
 
+  if(_type STREQUAL "INTERFACE_LIBRARY")
+    set(_scope INTERFACE)
+  else()
+    set(_scope PUBLIC)
+  endif()
   target_sources(
     ${TARGET}
-    PUBLIC FILE_SET
-           HEADERS
-           BASE_DIRS
-           ${_base_dirs}
-           FILES
-           ${_headers})
+    ${_scope}
+    FILE_SET
+    HEADERS
+    BASE_DIRS
+    ${_base_dirs}
+    FILES
+    ${_headers})
 
   list(LENGTH _headers _count)
   libra_message(STATUS "Collected ${_count} public headers for ${TARGET}")
@@ -610,7 +619,7 @@ endfunction()
    called.
 
   :param NAMESPACE: The prefix to use for installed/exported targets, defaulting
-   to ``<target>::``
+   to ``<target>``.
 
   The target is installed with:
 
@@ -667,9 +676,12 @@ function(libra_install_target)
   # defined" warnings when LIBRA itself is installed.
   include(GNUInstallDirs)
 
-  # Support: 1. libra_install_target(TARGET mylib) 2.
-  # libra_install_target(mylib) 3. libra_install_target(mylib INCLUDE_DIR
-  # include/) 4. libra_install_target(TARGET mylib INCLUDE_DIR include/)
+  # cmake-format: off
+  # Support:
+  #
+  # 1. libra_install_target(TARGET mylib)
+  # 2. libra_install_target(mylib)
+  # cmake-format: on
   cmake_parse_arguments(
     ARG
     ""
@@ -686,7 +698,7 @@ function(libra_install_target)
     libra_error("libra_install_target: TARGET is required")
   endif()
   if(NOT ARG_NAMESPACE)
-    set(ARG_NAMESPACE ${ARG_TARGET}::)
+    set(ARG_NAMESPACE ${ARG_TARGET})
   endif()
   if(NOT TARGET ${ARG_TARGET})
     libra_error("libra_install_target: Target '${ARG_TARGET}' does not exist.")
@@ -697,6 +709,7 @@ function(libra_install_target)
   if(NOT _type STREQUAL "STATIC_LIBRARY"
      AND NOT _type STREQUAL "SHARED_LIBRARY"
      AND NOT _type STREQUAL "MODULE_LIBRARY"
+     AND NOT _type STREQUAL "INTERFACE_LIBRARY"
      AND NOT _type STREQUAL "EXECUTABLE")
     libra_error(
       "libra_install_target: Target '${ARG_TARGET}' has unsupported type '${_type}'."
