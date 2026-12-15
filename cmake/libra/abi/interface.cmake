@@ -1,7 +1,7 @@
 #
 # Copyright 2026 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier: MIT
+# SPDX-License-Identifier: MIT
 #
 # ##############################################################################
 # Library Interface
@@ -78,21 +78,30 @@ foreach(_target ${_libra_iface_shared})
   get_target_property(_version ${_target} VERSION)
   get_target_property(_soversion ${_target} SOVERSION)
 
-  if(NOT _soversion AND NOT "${LIBRA_SOVERSION}" STREQUAL "")
+  # Compare as strings: SOVERSION 0 is valid, but if(0) is false in CMake
+  if("${_soversion}" MATCHES "NOTFOUND$")
+    set(_soversion "")
+  endif()
+  if("${_version}" MATCHES "NOTFOUND$")
+    set(_version "")
+  endif()
+
+  if("${_soversion}" STREQUAL "" AND NOT "${LIBRA_SOVERSION}" STREQUAL "")
     set(_soversion ${LIBRA_SOVERSION})
   endif()
 
-  if(_soversion
-     AND NOT _version
+  if(NOT "${_soversion}" STREQUAL ""
+     AND "${_version}" STREQUAL ""
      AND NOT "${PROJECT_VERSION}" STREQUAL "")
     set_target_properties(${_target} PROPERTIES VERSION ${PROJECT_VERSION})
   endif()
 
-  if(_soversion OR (DEFINED LIBRA_SOVERSION AND NOT _version))
+  if(NOT "${_soversion}" STREQUAL "" OR (DEFINED LIBRA_SOVERSION
+                                         AND "${_version}" STREQUAL ""))
     continue()
   endif()
 
-  if(_version)
+  if(NOT "${_version}" STREQUAL "")
     libra_message(
       WARNING
       "Shared library ${_target} has VERSION=${_version} but no SOVERSION, so"

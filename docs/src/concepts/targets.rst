@@ -54,7 +54,7 @@ group requires the same feature flag to be enabled:
      - :cmake:variable:`LIBRA_ABI`
      - ``abi-dump``, ``abi-check``
 
-Targets are only defined for the top-level CMake ``project()``. Dependent
+Targets are only defined for the top-level CMake :cmake:command:`project`. Dependent
 sub-projects that also use LIBRA are not affected.
 
 The availability model

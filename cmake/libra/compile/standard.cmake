@@ -1,7 +1,7 @@
 #
 # Copyright 2023 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier: MIT
+# SPDX-License-Identifier: MIT
 #
 include(libra/messaging)
 include(CheckCCompilerFlag)
@@ -34,6 +34,11 @@ set(LIBRA_CXX_STANDARD
     CACHE STRING "Standard to apply to all LIBRA C++-enabled targets
     (autodetected if empty)")
 
+#[[.rst:
+.. cmake:command:: _libra_configure_standard
+
+  Detect the newest C and C++ standards the compilers support (unless set), and apply them to ``TARGET``.
+]]
 function(_libra_configure_standard TARGET)
   if(CMAKE_C_COMPILER_LOADED)
     set(CMAKE_C_STANDARD_REQUIRED ON)

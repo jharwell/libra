@@ -1,11 +1,10 @@
 #
 # Copyright 2026 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier: MIT
+# SPDX-License-Identifier: MIT
 #
 
 set(LIBRA_SAN_DEFAULT "NONE")
-set(LIBRA_FORTIFY_DEFAULT "NONE")
 
 set(LIBRA_UNIT_TEST_MATCHER_DEFAULT -utest)
 set(LIBRA_INTEGRATION_TEST_MATCHER_DEFAULT -itest)
@@ -22,7 +21,7 @@ set(LIBRA_ANALYSIS_LANGUAGE_DEFAULT CXX)
 set(LIBRA_STDLIB_DEFAULT "UNDEFINED")
 set(LIBRA_CPPCHECK_EXTRA_ARGS_DEFAULT --library=googletest)
 set(LIBRA_CPPCHECK_SUPPRESSIONS_DEFAULT unusedStructMember)
-set(LIBRA_CLANG_TOOLS_USE_FIXED_DB YES)
+set(LIBRA_CLANG_TOOLS_USE_FIXED_DB_DEFAULT YES)
 set(LIBRA_CLANG_TIDY_CATEGORIES_DEFAULT
     clang-analyzer-core
     abseil
@@ -41,9 +40,9 @@ set(LIBRA_CLANG_TIDY_CATEGORIES_DEFAULT
 # ##############################################################################
 # clang-tidy checks disabled by default
 #
-# LIBRA runs clang-tidy with --checks='*<list>' (or '-*,<category>*<list>' per
-# category), so each list below is a comma-separated set of '-<check>' globs
-# with a leading comma. A project's LIBRA_CLANG_TIDY_CHECKS_CONFIG replaces
+# LIBRA runs clang-tidy once per category with --checks='-*,<category>*<list>',
+# so each list below is a comma-separated set of '-<check>' globs with a leading
+# comma. A project's LIBRA_CLANG_TIDY_CHECKS_CONFIG replaces
 # these defaults rather than adding to them.
 # ##############################################################################
 

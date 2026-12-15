@@ -39,12 +39,18 @@ pub fn run(ctx: &runner::Context, args: CleanArgs) -> anyhow::Result<()> {
             .with_context(|| format!("Resolving binary directory for preset '{preset}'"))?;
 
         anyhow::ensure!(
-            bdir.exists() || ctx.dry_run,
+            bdir.exists(),
             "Build directory '{}' does not exist for preset '{preset}'.\n\
-        Run 'libra build --preset {preset}' first.",
+        Run 'clibra build --preset {preset}' first.",
             bdir.display()
         );
-        std::fs::remove_dir_all(bdir)?;
+        if ctx.dry_run {
+            // Same "+ ..." form as the commands ctx.run() would run.
+            eprintln!("+ rm -rf {}", bdir.display());
+            return Ok(());
+        }
+        std::fs::remove_dir_all(&bdir)
+            .with_context(|| format!("Removing build directory '{}'", bdir.display()))?;
     } else {
         ctx.run(
             std::process::Command::new("cmake")

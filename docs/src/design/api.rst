@@ -24,10 +24,39 @@ LIBRA API Conventions
 LIBRA Private API
 =================
 
+This section is for people working on LIBRA itself. It documents internal
+``_libra_*`` helpers, which can change in any release; nothing here is for use
+in ``project-local.cmake``. The public functions are in
+:ref:`reference/project-local`.
+
+Core
+----
+
+.. cmake-module:: ../../../cmake/libra/utils.cmake
+.. cmake-module:: ../../../cmake/libra/help.cmake
+.. cmake-module:: ../../../cmake/libra/targets-impl.cmake
+.. cmake-module:: ../../../cmake/libra/summary-impl.cmake
+.. cmake-module:: ../../../cmake/libra/build_meta_finalize.cmake
+.. cmake-module:: ../../../cmake/libra/compile/standard.cmake
+
+Testing and coverage
+--------------------
+
+.. cmake-module:: ../../../cmake/libra/test/testing.cmake
+.. cmake-module:: ../../../cmake/libra/test/coverage.cmake
+
+Packaging and ABI
+-----------------
+
+.. cmake-module:: ../../../cmake/libra/package/install-impl.cmake
+.. cmake-module:: ../../../cmake/libra/package/deploy-impl.cmake
+.. cmake-module:: ../../../cmake/libra/abi/check.cmake
+
 Analysis
 --------
 
 .. cmake-module:: ../../../cmake/libra/analyze/analyze.cmake
+.. cmake-module:: ../../../cmake/libra/analyze/utils.cmake
 .. cmake-module:: ../../../cmake/libra/analyze/clang-check.cmake
 .. cmake-module:: ../../../cmake/libra/analyze/clang-tidy.cmake
 .. cmake-module:: ../../../cmake/libra/analyze/cppcheck.cmake

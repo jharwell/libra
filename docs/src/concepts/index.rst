@@ -14,6 +14,7 @@ knowledge.
    :maxdepth: 1
 
    project-setup
+   scope
    feature-flags
    targets
    build-lifecycle

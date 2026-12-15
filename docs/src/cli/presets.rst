@@ -67,9 +67,37 @@ so it lives in the git-ignored user file. ``clibra`` does not read a
      - *(none)*
      - Must be given explicitly or via the user-presets default.
 
+   * - ``format``
+     - ``format``
+     - Falls back to the ``format`` preset.
+
+   * - ``abi``
+     - ``abi``
+     - Falls back to the ``abi`` preset.
+
+   * - ``install``
+     - *(none)*
+     - Must be given explicitly or via the user-presets default.
+
+   * - ``package``
+     - *(none)*
+     - Must be given explicitly or via the user-presets default.
+
+   * - ``version``
+     - *(none)*
+     - Must be given explicitly or via the user-presets default (not used
+       with ``--self``).
+
+   * - ``preset``
+     - *(none)*
+     - ``preset show``/``preset default`` act on the preset given with
+       ``--preset`` or the user-presets default.
+
    * - ``doctor``
      - *(none)*
      - Does not require a configured build directory.
+
+.. _cli/presets/requirements:
 
 Feature-flag requirements by subcommand
 =======================================
@@ -120,7 +148,23 @@ produces an early, actionable error rather than a silent misfire.
 
    * - ``info``
      - *(none)*
-     - ``help-targets``
+     - *(none; reads* ``libra_targets.json`` *)*
+
+   * - ``format``
+     - ``LIBRA_FORMAT=ON``
+     - ``format`` or ``format-check`` (or a tool-specific sub-target)
+
+   * - ``abi``
+     - ``LIBRA_ABI=ON``
+     - ``abi-dump`` or ``abi-check``
+
+   * - ``install``
+     - *(none)*
+     - ``install``
+
+   * - ``package``
+     - *(none)*
+     - ``package`` (from :cmake:command:`libra_configure_cpack`)
 
 Setting a personal default
 ==========================
@@ -166,9 +210,11 @@ Inheritance and binaryDir resolution
 
 When ``clibra`` needs the build directory path (e.g. to check whether
 a configure step is needed), it reads it from the preset's ``binaryDir``
-field, walking the ``inherits`` chain and expanding CMake preset macros
-(``${sourceDir}``, ``${presetName}``, ``${sourceDirName}``). If
-``binaryDir`` is absent, ``./build`` is used as the default.
+field, walking the ``inherits`` chain the way CMake does and expanding
+``${sourceDir}``, ``${presetName}``, ``${sourceDirName}`` and ``$env{...}``.
+Other macros, and presets files that use ``include``, aren't supported yet and
+stop ``clibra`` with an error. If ``binaryDir`` is absent, ``./build`` is used
+as the default.
 
 Recommended preset hierarchy
 ============================

@@ -7,7 +7,7 @@ Conan Integration Details
 Build Types
 ============
 
-LIBRA only current supports compiler-based features (e.g., ``LIBRA_LTO``) for
+LIBRA only current supports compiler-based features (e.g., :cmake:variable:`LIBRA_LTO`) for
 the following cmake build types:
 
 - Debug
@@ -30,9 +30,9 @@ its internal variable from them:
 
      - LIBRA Variable
 
-   * - BUILD_TESTING
+   * - :cmake:variable:`BUILD_TESTING`
 
-     - LIBRA_TESTS
+     - :cmake:variable:`LIBRA_TESTS`
 
 
 make Targets

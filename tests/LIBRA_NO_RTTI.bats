@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# BATS tests for LIBRA_NO_RTTI, and its deprecated name LIBRA_OPT_NO_RTTI
+# BATS tests for LIBRA_NO_RTTI
 #
 # Build type: Release
 #
@@ -104,34 +104,5 @@ setup() {
     run cmake "$BATS_TEST_DIRNAME/sample_build_info" -DLIBRA_NO_RTTI=OFF --log-level=ERROR
     assert_success
 
-    assert_cache_value "$test_dir" "LIBRA_NO_RTTI" "OFF"
-}
-
-# ------------------------------------------------------------------------------
-# Deprecated name
-# ------------------------------------------------------------------------------
-
-@test "NO_RTTI: Deprecated LIBRA_OPT_NO_RTTI still works" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_OPT_NO_RTTI=ON)
-
-    assert_compile_flag_present "$test_dir" "cxx" "-fno-rtti"
-    assert_cache_value "$test_dir" "LIBRA_NO_RTTI" "ON"
-}
-
-@test "NO_RTTI: Deprecated LIBRA_OPT_NO_RTTI warns and leaves the cache" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "cxx")
-
-    cd "$test_dir"
-    run cmake "$BATS_TEST_DIRNAME/sample_build_info" -DLIBRA_OPT_NO_RTTI=ON
-    assert_success
-    assert_output --partial "LIBRA_OPT_NO_RTTI is deprecated"
-    ! grep -q "^LIBRA_OPT_NO_RTTI:" "$test_dir/CMakeCache.txt"
-
-    # Doesn't override the new name on later reconfigures
-    run cmake "$BATS_TEST_DIRNAME/sample_build_info" -DLIBRA_NO_RTTI=OFF
-    assert_success
-    refute_output --partial "LIBRA_OPT_NO_RTTI is deprecated"
     assert_cache_value "$test_dir" "LIBRA_NO_RTTI" "OFF"
 }

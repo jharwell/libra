@@ -148,7 +148,7 @@ new project.
       .. warning::
 
          Run test binaries from the build directory root so that
-         ``.profraw`` files land in ``PROJECT_BINARY_DIR``. ``llvm-profdata``
+         ``.profraw`` files land in :cmake:variable:`PROJECT_BINARY_DIR`. ``llvm-profdata``
          looks for them there.
 
 4. Check coverage thresholds

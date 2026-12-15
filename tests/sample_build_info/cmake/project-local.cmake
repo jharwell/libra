@@ -67,6 +67,12 @@ else()
     libra_configure_source_file(
       ${PROJECT_NAME} ${PROJECT_SOURCE_DIR}/src/build_info.c.in
       ${CMAKE_BINARY_DIR}/build_info.c)
+    # Same template to a second output (LIBRA_BUILD_META.bats).
+    if(LIBRA_TEST_DUP_INFILE)
+      libra_configure_source_file(
+        ${PROJECT_NAME} ${PROJECT_SOURCE_DIR}/src/build_info.c.in
+        ${CMAKE_BINARY_DIR}/build_info_copy.c)
+    endif()
   else()
     libra_configure_source_file(
       ${PROJECT_NAME} ${PROJECT_SOURCE_DIR}/src/build_info.cpp.in

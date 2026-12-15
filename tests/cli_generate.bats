@@ -7,6 +7,7 @@
 #
 
 load test_helpers
+bats_require_minimum_version 1.5.0
 
 setup() {
     setup_cli_test
@@ -69,9 +70,10 @@ setup() {
 # Markdown
 # ==============================================================================
 
-@test "GENERATE: --markdown exits 0" {
+@test "GENERATE: --markdown prints the reference" {
     run_clibra generate --markdown
     assert_success
+    assert_output --partial "clibra"
 }
 
 @test "GENERATE: --markdown --subcommand=build exits 0" {
@@ -110,4 +112,10 @@ setup() {
     cd /tmp
     run_clibra generate --shell=bash
     assert_success
+}
+
+@test "GENERATE: --markdown --subcommand writes nothing to stderr" {
+    run --separate-stderr "$CLIBRA_BIN" generate --markdown --subcommand build
+    assert_success
+    [ -z "$stderr" ] || fail "unexpected stderr: $stderr"
 }

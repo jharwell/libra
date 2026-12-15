@@ -137,3 +137,24 @@ setup() {
     run_clibra info --preset debug
     assert_failure
 }
+
+# ==============================================================================
+# Pager and target-registry edge cases
+# ==============================================================================
+
+@test "INFO: works when less is not installed" {
+    # A PATH with cmake but no less.
+    mkdir -p "$BATS_TEST_TMPDIR/nopager"
+    ln -s "$(command -v cmake)" "$BATS_TEST_TMPDIR/nopager/cmake"
+    PATH="$BATS_TEST_TMPDIR/nopager" run "$CLIBRA_BIN" --preset debug info --build
+    assert_success
+    assert_output --partial "Build configuration"
+}
+
+@test "INFO: unsupported libra_targets.json schema is a clear error" {
+    sed -i 's/"schema_version" *: *1/"schema_version": 2/' build/debug/libra_targets.json
+
+    run_clibra --preset debug info --targets
+    assert_failure
+    assert_output --partial "schema v1"
+}

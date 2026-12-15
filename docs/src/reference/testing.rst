@@ -36,7 +36,11 @@ LIBRA discovers both compiled and interpreted tests:
    * - ``.sh``
      - ``bash``
 
-The interpreter used for a given extension is not currently configurable.
+The interpreter for each extension can be changed with
+:cmake:variable:`LIBRA_py_INTERPRETER` and its siblings (plus the matching
+``*_INTERPRETER_ARGS``). All tests, compiled and interpreted, run with the
+project's source directory as their working directory.
+
 Interpreted tests are useful for integration and regression tests where
 it is more convenient to use shell scripts or Python than compiled code.
 
@@ -49,6 +53,12 @@ LIBRA discovers tests by matching filenames against configurable suffix
 patterns called *matchers*. Each test category has its own matcher
 variable set in ``project-local.cmake``. If a variable is not set,
 LIBRA uses its built-in default.
+
+A test's name (its target and CTest name) is its file name without directory
+or extension: ``tests/net/parse-utest.cpp`` is ``parse-utest``. Names must be
+unique across all test files and project targets, so ``tests/a/x-utest.cpp``
+and ``tests/b/x-utest.cpp``, or ``x-utest.cpp`` and ``x-utest.neg.cpp``, stop
+configure with an error naming both.
 
 .. list-table::
    :header-rows: 1
@@ -84,10 +94,18 @@ Naming convention::
   er_missing_log_error-utest.neg.cpp
   bad_struct-utest.neg.c
 
+Each one becomes a build target and a CTest entry named after the file
+without its extensions, e.g. ``bad_struct-utest``, labelled like the positive
+tests of its kind. The umbrella targets (``unit-tests``, etc.) and
+``build-and-test`` depend on them, so a negative test that compiles fails the
+umbrella build, not just ``ctest``. To run one::
+
+  make bad_struct-utest
+
 The compiler is selected by extension:
 
-- ``.neg.cpp`` uses ``CMAKE_CXX_COMPILER`` with ``-std=c++${LIBRA_CXX_STANDARD}``
-- ``.neg.c`` uses ``CMAKE_C_COMPILER`` with ``-std=c${LIBRA_C_STANDARD}``
+- ``.neg.cpp`` uses :cmake:variable:`CMAKE_CXX_COMPILER <CMAKE_<LANG>_COMPILER>` with ``-std=c++${LIBRA_CXX_STANDARD}``
+- ``.neg.c`` uses :cmake:variable:`CMAKE_C_COMPILER <CMAKE_<LANG>_COMPILER>` with ``-std=c${LIBRA_C_STANDARD}``
 
 **Optional** ``.expected`` **companion file**
 
@@ -99,6 +117,15 @@ but that it failed with the right diagnostic::
   er_missing_log_error-utest.neg.cpp   # must fail to compile
   er_missing_log_error-utest.expected  # e.g. "ER_ERROR was not called"
 
+**Which flags they get**
+
+A negative test is compiled with ``-fsyntax-only`` by running the compiler
+directly, with the include directories and compile definitions a compiled test
+gets from the project's main target (see :ref:`usage/testing/main-target`).
+A missing header doesn't count as the expected failure: without an
+``.expected`` file, a "file not found" error fails the test. Add anything else
+with the knobs below.
+
 **Project-local knobs** (set in ``project-local.cmake``):
 
 - :cmake:variable:`LIBRA_NEGATIVE_TEST_INCLUDE_DIRS` — additional
@@ -106,16 +133,25 @@ but that it failed with the right diagnostic::
 - :cmake:variable:`LIBRA_NEGATIVE_TEST_COMPILE_FLAGS` — additional
   compiler flags for negative tests.
 
-.. NOTE:: Negative tests cannot depend on ``PROJECT_NAME`` or its
-          transitive dependencies, because they are created with
-          ``add_custom_target()``. Only includes and defines from the
-          main target itself can be extracted — not from its transitive
-          closure. This is a CMake limitation.
-
 Negative tests participate in the ``negative-tests`` umbrella target
 and in ``build-and-test``. They receive both the category label
 (e.g. ``unit``) and the ``negative`` label, so ``ctest -L negative``
 selects them exclusively.
+
+.. _usage/testing/main-target:
+
+What tests link
+===============
+
+Tests, the test harness, negative tests, and the analysis and documentation
+checkers use the project's *main target*, :cmake:variable:`LIBRA_MAIN_TARGET`
+(by default the target named after the project), declared with
+:cmake:command:`libra_add_library` or :cmake:command:`libra_add_executable`.
+If it's a library, tests link it and get its usage requirements; if it's an
+executable or a ``MODULE`` library, which can't be linked, they get its
+include directories and compile definitions. With
+:cmake:variable:`LIBRA_TESTS`, :cmake:variable:`LIBRA_ANALYSIS` or
+:cmake:variable:`LIBRA_DOCS` on, a missing main target is a configure error.
 
 .. _usage/testing/harness:
 

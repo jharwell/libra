@@ -91,9 +91,9 @@ setup() {
 # Compile-time define propagation
 #
 # The cache variable being set is necessary but not sufficient — these tests
-# verify the value actually reaches the compiler as a define.  Boundary values
-# (NONE, a middle level, ALL) exercise the macro; every intermediate level
-# uses identical codegen so testing each individually adds no coverage.
+# verify the value actually reaches the compiler as a define.  The macro
+# matches levels in order, so every level is checked once (in a single
+# configure-per-level loop) to catch ordering/substring mistakes.
 # ==============================================================================
 
 @test "ERL: LIBRA_ERL=NONE sets LIBRA_ERL=LIBRA_ERL_NONE define on target" {
@@ -124,4 +124,39 @@ setup() {
     test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ERL=DEBUG)
 
     assert_define_present "$test_dir" "cxx" "LIBRA_ERL=LIBRA_ERL_DEBUG"
+}
+
+@test "ERL: every level maps to its own define" {
+    for level in FATAL ERROR WARN INFO TRACE; do
+        test_dir=$(run_libra_cmake_test "c" -DLIBRA_ERL=$level)
+        assert_define_present "$test_dir" "c" "LIBRA_ERL=LIBRA_ERL_${level}"
+    done
+}
+
+# ==============================================================================
+# Validation
+# ==============================================================================
+
+@test "ERL: unknown level is rejected at configure time" {
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_ERL=BOGUS
+    assert_failure
+    assert_output --partial "LIBRA_ERL="
+}
+
+@test "ERL: a near-miss level name is rejected, not mapped to a substring" {
+    # "WARNING" contains "WARN"; it must not silently become LIBRA_ERL_WARN.
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_ERL=WARNING
+    assert_failure
+    assert_output --partial "LIBRA_ERL="
+}
+
+@test "ERL: a value that merely contains a level name is rejected" {
+    # Old substring matching took WARNING as WARN.
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_ERL=WARNING
+    assert_failure
+    assert_output --partial "LIBRA_ERL='WARNING' is not valid"
 }

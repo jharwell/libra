@@ -30,25 +30,26 @@ Output sections
   and compile-commands export status.
 
 **LIBRA feature flags**
-  All ``LIBRA_*`` cache variables. Non-default values are highlighted.
+  All ``LIBRA_*`` cache variables. Values that are ``ON`` or ``YES`` are
+  highlighted.
 
 **Available LIBRA targets**
   All LIBRA-managed targets grouped by feature area (Analysis,
-  Coverage, Docs, Format, Tests). Each entry shows availability (``YES`` / ``NO``)
+  Coverage, Docs, Format, Tests, ABI). Each entry shows availability (``YES`` / ``NO``)
   and, for unavailable targets, the reason.
 
 CMake equivalent
 ----------------
 
-``clibra info`` reads the ``CMakeCache.txt`` directly and runs the
-``help-targets`` build target to enumerate target availability. There is
-no single cmake equivalent, but the same information can be obtained with:
+``clibra info`` reads ``CMakeCache.txt`` and the ``libra_targets.json``
+file LIBRA writes to the build directory at configure time; it doesn't run
+a build. There is no single cmake equivalent, but the same information can
+be obtained with:
 
 .. code-block:: bash
 
    cmake --build --preset <n> --target help-targets
-   cmake --build --preset <n> --target help-vars
-   cat build/<n>/CMakeCache.txt | grep -E "^(CMAKE_|LIBRA_)"
+   grep -E "^(CMAKE_|LIBRA_)" build/<n>/CMakeCache.txt
 
 Flag reference
 --------------

@@ -54,7 +54,7 @@ docs/_generated
 
 __pycache__/
 tests/cmake-pkg/build
-*.profraw
+**/*.profraw
 *.prodata
 tests/*.json
 CMakeUserPresets.json

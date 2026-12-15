@@ -1,7 +1,7 @@
 #
 # Copyright 2026 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 
 # ##############################################################################
@@ -25,9 +25,9 @@ include(libra/utils)
 function(_libra_sphinxdoc_configure SPHINXDOC_TARGET APIDOC_TARGET)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
-  if(NOT DEFINED LIBRA_SPHINXDOC_COMMAND)
-    set(LIBRA_SPHINXDOC_COMMAND ${LIBRA_SPHINXDOC_COMMAND_DEFAULT})
-  endif()
+  set(LIBRA_SPHINXDOC_COMMAND
+      "${LIBRA_SPHINXDOC_COMMAND_DEFAULT}"
+      CACHE STRING "Command (with any arguments) used to run sphinx")
 
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/docs/conf.py")
     separate_arguments(LIBRA_SPHINXDOC_COMMAND UNIX_COMMAND

@@ -9,7 +9,7 @@
 #   - SSAN:      Stack sanitizer (stack-protector flags)
 #   - UBSAN:     Undefined behaviour sanitizer
 #   - TSAN:      Thread sanitizer
-#   - ASAN+UBSAN: Combination example
+#   - ASAN;UBSAN: Combination example
 #
 # Sanitizer flags appear in BOTH COMPILE_FLAGS and LINK_FLAGS.
 # Build type: Debug (matches the shell test).
@@ -502,27 +502,44 @@ setup() {
 # Combined sanitizers
 # ==============================================================================
 
-@test "SAN: GNU/C++ ASAN+UBSAN adds both sanitizer flags in compile and link flags" {
+@test "SAN: GNU/C++ ASAN;UBSAN adds both sanitizer flags in compile and link flags" {
     COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "cxx" "-DLIBRA_SAN=ASAN+UBSAN")
+    test_dir=$(run_libra_cmake_test "cxx" "-DLIBRA_SAN=ASAN;UBSAN")
 
     assert_compile_and_link_flag_present "$test_dir" "cxx" "-fsanitize=address"
     assert_compile_and_link_flag_present "$test_dir" "cxx" "-fsanitize=undefined"
 }
 
-@test "SAN: Clang/C++ ASAN+UBSAN adds both sanitizer flags in compile and link flags" {
+@test "SAN: Clang/C++ ASAN;UBSAN adds both sanitizer flags in compile and link flags" {
     skip_if_compiler_missing "clang" "cxx"
     COMPILER_TYPE=clang
-    test_dir=$(run_libra_cmake_test "cxx" "-DLIBRA_SAN=ASAN+UBSAN")
+    test_dir=$(run_libra_cmake_test "cxx" "-DLIBRA_SAN=ASAN;UBSAN")
 
     assert_compile_and_link_flag_present "$test_dir" "cxx" "-fsanitize=address"
     assert_compile_and_link_flag_present "$test_dir" "cxx" "-fsanitize=undefined"
 }
 
-@test "SAN: GNU/C MSAN+ASAN not tested (incompatible combination)" {
-    # MSAN and ASAN are mutually exclusive — this serves as documentation
-    # that we intentionally do not test that combination.
-    skip "MSAN+ASAN is an incompatible sanitizer combination"
+@test "SAN: clang/C++ MSAN+ASAN is rejected at configure time" {
+    # MemorySanitizer and AddressSanitizer cannot be combined; clang refuses
+    # the flags at compile time. LIBRA should catch this at configure time
+    # with a clear message instead of producing an unbuildable tree. (Under
+    # GCC, MSAN maps to LeakSanitizer, which IS compatible with ASAN, so this
+    # is a Clang-only check.)
+    COMPILER_TYPE=clang
+    skip_if_compiler_missing clang cxx
+
+    run libra_try_configure sample_build_info cxx -DLIBRA_TEST_LANGUAGE=CXX \
+        "-DLIBRA_SAN=MSAN;ASAN"
+    assert_failure
+    assert_output --partial "LIBRA_SAN"
+}
+
+@test "SAN: unknown sanitizer name is rejected at configure time" {
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info cxx -DLIBRA_TEST_LANGUAGE=CXX \
+        -DLIBRA_SAN=NOTASAN
+    assert_failure
+    assert_output --partial "LIBRA_SAN"
 }
 
 # ==============================================================================
@@ -589,4 +606,121 @@ setup() {
     assert_success
 
     assert_cache_value "$test_dir" "LIBRA_SAN" "UBSAN"
+}
+
+# ==============================================================================
+# Value parsing (Pass 5)
+# ==============================================================================
+@test "SAN: GNU/C++ comma- and semicolon-separated lists are both accepted" {
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info cxx -DLIBRA_TEST_LANGUAGE=CXX \
+        "-DLIBRA_SAN=ASAN,UBSAN"
+    assert_success
+    run libra_try_configure sample_build_info cxx -DLIBRA_TEST_LANGUAGE=CXX \
+        "-DLIBRA_SAN=ASAN;UBSAN"
+    assert_success
+}
+
+@test "SAN: GNU/C++ TSAN+ASAN is rejected at configure time" {
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info cxx -DLIBRA_TEST_LANGUAGE=CXX \
+        "-DLIBRA_SAN=TSAN,ASAN"
+    assert_failure
+    assert_output --partial "TSAN can't be combined"
+}
+
+@test "SAN: NONE mixed with a sanitizer is rejected" {
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info cxx -DLIBRA_TEST_LANGUAGE=CXX \
+        "-DLIBRA_SAN=NONE,ASAN"
+    assert_failure
+    assert_output --partial "LIBRA_SAN"
+}
+
+@test "SAN: a name that merely contains a sanitizer name is rejected" {
+    # Old substring matching took XASANX as ASAN.
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info cxx -DLIBRA_TEST_LANGUAGE=CXX \
+        -DLIBRA_SAN=XASANX
+    assert_failure
+    assert_output --partial "'XASANX' is not valid"
+}
+
+@test "SAN: GNU MSAN warns that GCC uses LeakSanitizer instead" {
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info cxx -DLIBRA_TEST_LANGUAGE=CXX \
+        -DLIBRA_SAN=MSAN
+    assert_success
+    assert_output --partial "GCC has no MemorySanitizer"
+}
+
+# ==============================================================================
+# Shared libraries don't export sanitizer link options (Pass 6)
+# ==============================================================================
+# sample_header_only turned into a SHARED library with one compiled source.
+_shared_sample() {
+    local src
+    src=$(libra_copy_sample sample_header_only)
+    mkdir -p "$src/src"
+    printf '#include "sample_header_only/add.hpp"\nint sample_header_only_shared() { return sample_header_only::add(1, 1); }\n' \
+        > "$src/src/shared.cpp"
+    cat > "$src/cmake/project-local.cmake" <<'CMAKE'
+libra_add_library(NAME ${PROJECT_NAME} SHARED ${PROJECT_SOURCE_DIR}/src/shared.cpp)
+libra_configure_exports(TARGET ${PROJECT_NAME} COMPATIBILITY SameMajorVersion)
+libra_install_headers(${PROJECT_SOURCE_DIR}/include/)
+libra_install_target(${PROJECT_NAME})
+CMAKE
+    libra_strip_packaging_for_conan "$src"
+    echo "$src"
+}
+
+@test "SAN: an installed ASAN shared library doesn't export -fsanitize" {
+    # Installs with LIBRA's packaging, which Conan builds don't use.
+    skip_if_conan_driver
+    COMPILER_TYPE=gnu
+    src=$(_shared_sample)
+    local prefix="$BATS_TEST_TMPDIR/install"
+    run libra_try_configure "$src" cxx -DLIBRA_SAN=ASAN -DCMAKE_INSTALL_PREFIX="$prefix"
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    run cmake --build "$test_dir"
+    assert_success
+    run cmake --install "$test_dir"
+    assert_success
+
+    # The library itself was linked with ASAN...
+    run get_link_flags "$test_dir" cxx
+    assert_output --partial "-fsanitize=address"
+    # ...but the exported target doesn't pass it on.
+    run bash -c "cat '$prefix'/lib*/cmake/*/*.cmake"
+    assert_success
+    refute_output --partial "-fsanitize"
+}
+
+@test "SAN: tests of an ASAN shared library still link and run with ASAN" {
+    COMPILER_TYPE=gnu
+    src=$(_shared_sample)
+    run libra_try_configure "$src" cxx -DLIBRA_SAN=ASAN -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    run build_target "$test_dir" all-tests
+    assert_success
+    run run_ctest "$test_dir"
+    assert_success
+}
+
+@test "SAN: Clang tests of an ASAN shared library link and run" {
+    # Clang leaves the ASAN runtime out of shared libraries, so the test
+    # executable must get the sanitizer link options itself.
+    skip_if_compiler_missing clang cxx
+    skip_if_clang_sanitizer_runtime_broken
+    COMPILER_TYPE=clang
+    src=$(_shared_sample)
+    run libra_try_configure "$src" cxx -DLIBRA_SAN=ASAN -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    run build_target "$test_dir" all-tests
+    assert_success
+    run run_ctest "$test_dir"
+    assert_success
 }

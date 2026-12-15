@@ -3,7 +3,7 @@
 //
 // CLAP struct for LIBRA CLI.
 //
-// Because this is included in build.rs, ONLY type definitions in here.
+// Keep this to type definitions: the command logic lives in command/.
 
 // Imports
 use crate::command::{
@@ -177,12 +177,14 @@ pub enum Command {
     /// Check required tools, versions, and project layout
     Doctor(doctor::DoctorArgs),
 
-    /// Generate shell completions or a manpage. This subcommand is hidden from
-    /// normal help output.
+    /// Generate shell completions, a manpage, or the Markdown CLI reference
+    /// used by the docs. This subcommand is hidden from normal help output.
     ///
     /// - clibra generate --shell=bash|zsh|fish|elvish|powershell
     ///
     /// - clibra generate --manpage
+    ///
+    /// - clibra generate --markdown [--subcommand=<name>]
     #[command(hide = true)]
     Generate(generate::GenerateArgs),
 }

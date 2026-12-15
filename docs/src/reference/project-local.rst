@@ -50,6 +50,17 @@ CACHE FORCE)`` them instead of just ``set(VAR "value")`` them.
 General
 -------
 
+.. cmake:variable:: LIBRA_MAIN_TARGET
+
+   :default: :cmake:variable:`PROJECT_NAME`
+
+   The project's main target: what tests and the test harness link, and what
+   analysis, negative compile tests and ``apidoc-check-clang`` take include
+   directories and definitions from (see :ref:`usage/testing/main-target`).
+   Set it if your main target isn't named after the project. With
+   :cmake:variable:`LIBRA_TESTS`, :cmake:variable:`LIBRA_ANALYSIS` or
+   :cmake:variable:`LIBRA_DOCS` on, configure fails if it doesn't exist.
+
 .. cmake:variable:: LIBRA_C_DIAG_CANDIDATES
 
    The list of compiler warning options you want to pass to the C compiler. This
@@ -96,8 +107,8 @@ part of the ABI.
      compiler's default.
 
    - ``HIDDEN`` - Only symbols marked with an export macro are exported; see
-     :cmake:variable:`LIBRA_EXPORT_SYMBOL`. Sets the ``C_VISIBILITY_PRESET``,
-     ``CXX_VISIBILITY_PRESET``, and ``VISIBILITY_INLINES_HIDDEN`` properties,
+     :cmake:variable:`LIBRA_EXPORT_SYMBOL`. Sets the :cmake:prop_tgt:`C_VISIBILITY_PRESET <<LANG>_VISIBILITY_PRESET>`,
+     :cmake:prop_tgt:`CXX_VISIBILITY_PRESET <<LANG>_VISIBILITY_PRESET>`, and :cmake:prop_tgt:`VISIBILITY_INLINES_HIDDEN` properties,
      i.e., ``-fvisibility=hidden -fvisibility-inlines-hidden``.
 
    ``HIDDEN`` is recommended for shared libraries: the exported symbols are
@@ -107,17 +118,17 @@ part of the ABI.
    entirely).
 
    A property already set on a target, e.g. through
-   :cmake:variable:`CMAKE_CXX_VISIBILITY_PRESET`, is left alone.
+   :cmake:variable:`CMAKE_CXX_VISIBILITY_PRESET <CMAKE_<LANG>_VISIBILITY_PRESET>`, is left alone.
 
-   :default: ``DEFAULT``. If unset and :cmake:variable:`LIBRA_OPT_INLINE` is
-             enabled, ``HIDDEN`` with a deprecation warning, since that option
-             used to hide symbols.
+   :default: ``DEFAULT``, whatever :cmake:variable:`LIBRA_OPT_INLINE` is set
+             to. (:cmake:variable:`LIBRA_OPT_INLINE` used to hide symbols; set
+             :cmake:variable:`LIBRA_VISIBILITY` to ``HIDDEN`` to keep that behaviour.)
 
    .. versionadded:: 0.13.19
 
 .. cmake:variable:: LIBRA_SOVERSION
 
-   ABI version of the project's shared libraries, i.e., their ``SOVERSION``
+   ABI version of the project's shared libraries, i.e., their :cmake:prop_tgt:`SOVERSION`
    property. It is part of the SONAME (``libfoo.so.<SOVERSION>``), which
    consumers record at link time and the runtime loader looks for, so bump it
    when the ABI changes incompatibly; see :cmake:variable:`LIBRA_ABI`. E.g.,
@@ -127,16 +138,16 @@ part of the ABI.
      libfoo.so.1     -> libfoo.so.1.4.2    (SONAME; runtime loader)
      libfoo.so.1.4.2                       (real name)
 
-   Each shared library which doesn't set its own ``SOVERSION`` gets this
+   Each shared library which doesn't set its own :cmake:prop_tgt:`SOVERSION` gets this
    value, and each one which doesn't set its own ``VERSION`` gets
    :cmake:variable:`PROJECT_VERSION` (if defined). To version libraries
-   differently, set the ``SOVERSION`` property on them directly.
+   differently, set the :cmake:prop_tgt:`SOVERSION` property on them directly.
 
-   Before 1.0, ``${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}`` is a common
+   Before 1.0, :cmake:variable:`PROJECT_VERSION_MAJOR`\ ``.``\ :cmake:variable:`PROJECT_VERSION_MINOR` is a common
    choice if minor releases can break the ABI; ``0`` promises that no 0.x
    release will.
 
-   LIBRA warns about shared libraries with no ``SOVERSION``: with only
+   LIBRA warns about shared libraries with no :cmake:prop_tgt:`SOVERSION`: with only
    ``VERSION``, CMake uses the full version as the SONAME, so it changes every
    release; with neither, the SONAME is unversioned. Set this to ``""`` to
    accept an unversioned SONAME and silence the warning.
@@ -187,7 +198,7 @@ part of the ABI.
    Location where ABI info will be stored to for baselining, and where
    non-baseline operations will look for the baseline to compare against.
 
-   :default: :cmake:variable:`PROJECT_SOURCE_DIR/abi`.
+   :default: :cmake:variable:`PROJECT_SOURCE_DIR`\ ``/abi``.
 
    .. versionadded:: 0.13.19
 
@@ -213,8 +224,8 @@ Source Discovery
 
    .. versionchanged:: 0.13.19
 
-      This now C++ under both ``include/`` and ``src/``; previously it contained
-      only the headers under ``include/``.
+      This now contains the C++ headers under both ``include/`` and ``src/``;
+      previously it contained only the headers under ``include/``.
 
 .. NOTE:: See :ref:`design/philosophy/globbing` for rationale on why globs are
           used, contrary to common cmake guidance.
@@ -266,6 +277,12 @@ Analysis
 
    .. versionadded:: 0.8.8
 
+.. cmake:variable:: LIBRA_CMAKE_FORMAT_FILEPATH
+
+   The path to the ``.cmake-format`` config file passed to ``cmake-format``
+   (``-c``) by the ``format-cmake`` and ``format-check-cmake`` targets. If not
+   defined, LIBRA uses its internal ``.cmake-format`` file.
+
 .. cmake:variable:: LIBRA_CLANG_TIDY_FILEPATH
 
    The path to the ``.clang-tidy`` file you want to use. If not defined, LIBRA
@@ -275,10 +292,10 @@ Analysis
 
 .. cmake:variable:: LIBRA_CLANG_TIDY_CHECKS_CONFIG
 
-   Additional check specifiers appended verbatim to the ``--checks`` argument
-   on every clang-tidy invocation. **Must start with a comma** when non-empty,
-   because LIBRA always places content before this value (either
-   ``-*,<category>*`` in category mode, or ``*`` in monolithic mode).
+   Check specifiers appended verbatim to the ``--checks`` argument on every
+   clang-tidy invocation. **Must start with a comma** when non-empty, because
+   LIBRA always places ``-*,<category>*`` before this value: each category
+   gets its own invocation (see :ref:`concepts/analysis`).
 
    Use this to disable specific checks within a category without forking the
    ``.clang-tidy`` file. For example, to suppress
@@ -296,11 +313,25 @@ Analysis
 
       --checks=-*,readability*,-readability-identifier-length,-modernize-use-trailing-return-type
 
-   If left undefined, LIBRA uses
-   :cmake:variable:`LIBRA_CLANG_TIDY_CHECKS_CONFIG_{C,CXX}_DEFAULT`, as
-   appropriate for the file being checked.
+   If left undefined, LIBRA uses its built-in list of disabled checks for
+   :cmake:variable:`LIBRA_CLANG_TIDY_CHECKS_CONFIG_C_DEFAULT` or
+   :cmake:variable:`LIBRA_CLANG_TIDY_CHECKS_CONFIG_CXX_DEFAULT`, chosen by
+   :cmake:variable:`LIBRA_ANALYSIS_LANGUAGE` (not per file). Setting this
+   variable *replaces* that list; to extend it, start from the default:
+
+   .. code-block:: cmake
+
+      set(LIBRA_CLANG_TIDY_CHECKS_CONFIG
+          "${LIBRA_CLANG_TIDY_CHECKS_CONFIG_CXX_DEFAULT},-readability-identifier-length")
 
    .. versionadded:: 0.8.15
+
+.. cmake:variable:: LIBRA_CLANG_TIDY_CHECKS_CONFIG_C_DEFAULT
+.. cmake:variable:: LIBRA_CLANG_TIDY_CHECKS_CONFIG_CXX_DEFAULT
+
+   LIBRA's built-in lists of disabled clang-tidy checks for C and C++, used
+   when :cmake:variable:`LIBRA_CLANG_TIDY_CHECKS_CONFIG` is undefined. Read
+   them to extend the defaults; don't set them.
 
 .. cmake:variable:: LIBRA_CLANG_TIDY_EXTRA_ARGS
 
@@ -431,6 +462,8 @@ am?". Some useful functions available in ``project-local.cmake`` are:
 
 .. cmake-module:: ../../../cmake/libra/build_meta.cmake
 
+.. cmake-module:: ../../../cmake/libra/messaging.cmake
+
 
 .. _reference/project-local/packaging:
 
@@ -442,7 +475,7 @@ All functions in this section are only available if
 
 The installation API is split across two areas: installing build outputs
 (libraries, headers, executables, and CMake config files) and defining
-components for use with ``find_package()`` COMPONENTS.
+components for use with :cmake:command:`find_package` COMPONENTS.
 
 For worked examples and common patterns, see :ref:`cookbook/packaging`.
 
@@ -458,12 +491,11 @@ Install functions
 Call order
 ----------
 
-The install functions must be called in this order in
-``cmake/project-local.cmake``:
+LIBRA doesn't depend on the order of these calls; this is the order the
+examples use in ``cmake/project-local.cmake``:
 
 #. :cmake:command:`libra_configure_exports` — generates the
-   ``<target>-config.cmake`` file. Must be called before any
-   ``libra_install_*`` call.
+   ``<target>-config.cmake`` file.
 #. :cmake:command:`libra_install_target` — installs the compiled library
    or executable and its export file.
 #. :cmake:command:`libra_install_headers` — install headers.
@@ -471,6 +503,9 @@ The install functions must be called in this order in
    project ships reusable ``.cmake`` modules.
 #. :cmake:command:`libra_install_copyright` — optional but required for
    ``.deb`` lintian compliance.
+#. :cmake:command:`libra_install_files` and
+   :cmake:command:`libra_install_dir` — optional; any other files or
+   directories to install, e.g. data or config files.
 
 .. _reference/project-local/install/what-goes-where:
 
@@ -485,25 +520,25 @@ What gets installed where
      - Destination
 
    * - Shared/static libraries
-     - ``${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}``
+     - :cmake:variable:`CMAKE_INSTALL_PREFIX`\ ``/``\ :cmake:variable:`CMAKE_INSTALL_LIBDIR`
 
    * - Executables
-     - ``${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}``
+     - :cmake:variable:`CMAKE_INSTALL_PREFIX`\ ``/``\ :cmake:variable:`CMAKE_INSTALL_BINDIR`
 
    * - Headers
-     - ``${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}``
+     - :cmake:variable:`CMAKE_INSTALL_PREFIX`\ ``/``\ :cmake:variable:`CMAKE_INSTALL_INCLUDEDIR`
 
    * - CMake config file
-     - ``${CMAKE_INSTALL_LIBDIR}/cmake/<target>/``
+     - :cmake:variable:`CMAKE_INSTALL_LIBDIR`\ ``/cmake/<target>/``
 
    * - CMake export file
-     - ``${CMAKE_INSTALL_LIBDIR}/cmake/<target>/``
+     - :cmake:variable:`CMAKE_INSTALL_LIBDIR`\ ``/cmake/<target>/``
 
    * - Extra ``.cmake`` modules
-     - ``${CMAKE_INSTALL_LIBDIR}/cmake/<target>/``
+     - :cmake:variable:`CMAKE_INSTALL_LIBDIR`\ ``/cmake/<target>/``
 
    * - Copyright file
-     - ``${CMAKE_INSTALL_DATAROOTDIR}/doc/<target>/copyright``
+     - :cmake:variable:`CMAKE_INSTALL_DATAROOTDIR`\ ``/doc/<target>/copyright``
 
 .. _reference/project-local/components:
 
@@ -511,9 +546,9 @@ Components
 ----------
 
 Components allow downstream projects to request subsets of your library
-via ``find_package(mylib REQUIRED COMPONENTS networking)``. LIBRA
-provides two strategies: folding component sources into the main target,
-or building each component as a separate library.
+via ``find_package(mylib REQUIRED COMPONENTS networking)``. Each component
+is built as a separate library with
+:cmake:command:`libra_add_component_library`.
 
 .. cmake-module:: ../../../cmake/libra/package/components.cmake
 

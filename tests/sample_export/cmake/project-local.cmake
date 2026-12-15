@@ -1,7 +1,7 @@
 #
 # Copyright 2026 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier: MIT
+# SPDX-License-Identifier: MIT
 #
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/include)
 file(WRITE ${CMAKE_BINARY_DIR}/include/a.hpp "int a(){return 0;}")

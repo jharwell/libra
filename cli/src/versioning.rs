@@ -20,7 +20,7 @@
  * reachable from any branch, so the nearest reachable tag can be stale (e.g.
  * `v0.13.12` reachable while `v0.13.13-dev.1` exists). Under the scheme's own
  * rules the *set of tags* is the release history, so [`next`] takes the
- * highest `vX.Y.Z[-pre]` tag in the repository by SemVer precedence and
+ * highest `[v]X.Y.Z[-pre]` tag in the repository by SemVer precedence and
  * applies [`increment`] to it. Only tag *names* are parsed (as plain SemVer);
  * git-describe output is never parsed here.
  *
@@ -69,7 +69,7 @@ pub fn resolve(ctx: &runner::Context, preset: &str) -> anyhow::Result<utils::Res
     anyhow::ensure!(
         bdir.exists() || ctx.dry_run,
         "Build directory '{}' does not exist for preset '{preset}'.\n\
-         Run 'libra build --preset {preset}' first.",
+         Run 'clibra build --preset {preset}' first.",
         bdir.display()
     );
 
@@ -113,16 +113,17 @@ pub fn next(repo: &std::path::Path) -> anyhow::Result<semver::Version> {
     }
 }
 
-/// Return the highest `vX.Y.Z[-pre]` tag in the repository at `repo` by SemVer
-/// precedence, or `None` if there are none.
+/// Return the highest `[v]X.Y.Z[-pre]` tag in the repository at `repo` by
+/// SemVer precedence, or `None` if there are none.
 ///
-/// Tags that are not `v` + valid SemVer are skipped. Every local tag is
+/// The leading `v` is optional, as in `libra_extract_version()`. Tags that
+/// aren't (optionally `v` +) valid SemVer are skipped. Every local tag is
 /// considered, including tags on commits unreachable from any branch.
 pub fn latest_tag(repo: &std::path::Path) -> anyhow::Result<Option<semver::Version>> {
     let out = Command::new("git")
         .arg("-C")
         .arg(repo)
-        .args(["tag", "--list", "v*"])
+        .args(["tag", "--list"])
         .output()
         .context("failed to run git")
         .ok();
@@ -140,9 +141,11 @@ pub fn latest_tag(repo: &std::path::Path) -> anyhow::Result<Option<semver::Versi
                 .context("git tag output not UTF-8")?
                 .lines()
                 .filter_map(|tag| {
-                    let parsed = tag
-                        .strip_prefix('v')
-                        .and_then(|s| semver::Version::parse(s).ok());
+                    let bare = tag.strip_prefix('v').unwrap_or(tag);
+                    // Build metadata isn't part of a release tag.
+                    let parsed = semver::Version::parse(bare)
+                        .ok()
+                        .filter(|v| v.build.is_empty());
                     if parsed.is_none() {
                         debug!("Ignoring non-SemVer tag {tag:?}");
                     }
@@ -380,5 +383,25 @@ mod tests {
         commit(d.path(), "rewritten 3");
 
         assert_eq!(next(d.path()).unwrap(), v("0.13.13-dev.2"));
+    }
+
+    #[test]
+    fn tags_without_v_count() {
+        // libra_extract_version() accepts `1.2.3`; so must the bump.
+        let d = repo();
+        commit(d.path(), "a");
+        git(d.path(), &["tag", "1.2.3"]);
+        assert_eq!(latest_tag(d.path()).unwrap(), Some(v("1.2.3")));
+        assert_eq!(next(d.path()).unwrap(), v("1.2.4-dev.1"));
+    }
+
+    #[test]
+    fn non_semver_tags_are_ignored() {
+        let d = repo();
+        commit(d.path(), "a");
+        git(d.path(), &["tag", "v1.0.0"]);
+        git(d.path(), &["tag", "v2.0.0-rc_1"]);
+        git(d.path(), &["tag", "nightly"]);
+        assert_eq!(latest_tag(d.path()).unwrap(), Some(v("1.0.0")));
     }
 }

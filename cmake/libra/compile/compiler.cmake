@@ -1,12 +1,17 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 include(libra/messaging)
 include(libra/defaults)
 
 set(CMAKE_REQUIRED_QUIET ON) # Don't emit diagnostics for EVERY flag tested...
+
+# Options only valid for C++ (e.g. -fno-rtti), filled in by the compiler
+# modules. Kept apart so they never reach C sources.
+set(_LIBRA_CXX_ONLY_COMPILE_OPTIONS "")
+set(_LIBRA_GLOBAL_32BIT_OPTIONS "")
 
 # ##############################################################################
 # ccache
@@ -37,8 +42,49 @@ endif()
 # ##############################################################################
 set(_LIBRA_PGO_MODES NONE GEN USE)
 
-if(NOT ${LIBRA_PGO} IN_LIST _LIBRA_PGO_MODES)
-  libra_error("Bad PGO specification '${LIBRA_PGO}'. Must be {NONE,GEN,USE}.")
+# Where GEN writes profile data, and where USE reads it from. USE reads from
+# LIBRA_PGO_PROFILE_PATH when it's set, so the optimized build can live in a
+# different build directory from the instrumented one.
+set(LIBRA_PGO_PROFILE_PATH
+    ""
+    CACHE PATH "Directory of profile data for LIBRA_PGO=USE (default: <build>/pgo)")
+set(_LIBRA_PGO_GEN_DIR "${CMAKE_BINARY_DIR}/pgo")
+if(LIBRA_PGO_PROFILE_PATH)
+  set(_LIBRA_PGO_USE_DIR "${LIBRA_PGO_PROFILE_PATH}")
+else()
+  set(_LIBRA_PGO_USE_DIR "${_LIBRA_PGO_GEN_DIR}")
+endif()
+
+# ##############################################################################
+# Option validation
+#
+# Values are compared as whole words (not substrings), and any bad value stops
+# configure with an error naming the variable.
+# ##############################################################################
+_libra_validate_choice(LIBRA_PGO ${_LIBRA_PGO_MODES})
+_libra_validate_choice(LIBRA_FPC NONE RETURN ABORT INHERIT)
+_libra_validate_choice(
+  LIBRA_ERL
+  NONE
+  FATAL
+  ERROR
+  WARN
+  INFO
+  DEBUG
+  TRACE
+  ALL
+  INHERIT)
+_libra_validate_choice(LIBRA_STDLIB UNDEFINED NONE CXX STDCXX)
+_libra_validate_list(LIBRA_SAN _LIBRA_SAN_LIST NONE MSAN ASAN SSAN UBSAN TSAN)
+
+# Sanitizers that can't share a binary.
+if("MSAN" IN_LIST _LIBRA_SAN_LIST AND "ASAN" IN_LIST _LIBRA_SAN_LIST)
+  libra_error("LIBRA_SAN='${LIBRA_SAN}': MSAN and ASAN can't be combined")
+endif()
+if("TSAN" IN_LIST _LIBRA_SAN_LIST AND ("ASAN" IN_LIST _LIBRA_SAN_LIST
+                                       OR "MSAN" IN_LIST _LIBRA_SAN_LIST))
+  libra_error(
+    "LIBRA_SAN='${LIBRA_SAN}': TSAN can't be combined with ASAN or MSAN")
 endif()
 
 # ##############################################################################
@@ -94,13 +140,13 @@ endif()
 # LIBRA_ variables being set.
 # ##############################################################################
 macro(_gen_fpc_defs DEFS)
-  if("${LIBRA_FPC}" MATCHES "NONE")
+  if("${LIBRA_FPC}" STREQUAL "NONE")
     list(APPEND ${DEFS} -DLIBRA_FPC=LIBRA_FPC_NONE)
-  elseif("${LIBRA_FPC}" MATCHES "RETURN")
+  elseif("${LIBRA_FPC}" STREQUAL "RETURN")
     list(APPEND ${DEFS} -DLIBRA_FPC=LIBRA_FPC_RETURN)
-  elseif("${LIBRA_FPC}" MATCHES "ABORT")
+  elseif("${LIBRA_FPC}" STREQUAL "ABORT")
     list(APPEND ${DEFS} -DLIBRA_FPC=LIBRA_FPC_ABORT)
-  elseif("${LIBRA_FPC}" MATCHES "INHERIT")
+  elseif("${LIBRA_FPC}" STREQUAL "INHERIT")
 
   else()
     libra_error("Bad Function Precondition Checking (FPC) specification
@@ -109,23 +155,23 @@ macro(_gen_fpc_defs DEFS)
 endmacro()
 
 macro(_gen_erl_defs DEFS)
-  if("${LIBRA_ERL}" MATCHES "NONE")
+  if("${LIBRA_ERL}" STREQUAL "NONE")
     list(APPEND ${DEFS} -DLIBRA_ERL=LIBRA_ERL_NONE)
-  elseif("${LIBRA_ERL}" MATCHES "FATAL")
+  elseif("${LIBRA_ERL}" STREQUAL "FATAL")
     list(APPEND ${DEFS} -DLIBRA_ERL=LIBRA_ERL_FATAL)
-  elseif("${LIBRA_ERL}" MATCHES "ERROR")
+  elseif("${LIBRA_ERL}" STREQUAL "ERROR")
     list(APPEND ${DEFS} -DLIBRA_ERL=LIBRA_ERL_ERROR)
-  elseif("${LIBRA_ERL}" MATCHES "WARN")
+  elseif("${LIBRA_ERL}" STREQUAL "WARN")
     list(APPEND ${DEFS} -DLIBRA_ERL=LIBRA_ERL_WARN)
-  elseif("${LIBRA_ERL}" MATCHES "INFO")
+  elseif("${LIBRA_ERL}" STREQUAL "INFO")
     list(APPEND ${DEFS} -DLIBRA_ERL=LIBRA_ERL_INFO)
-  elseif("${LIBRA_ERL}" MATCHES "DEBUG")
+  elseif("${LIBRA_ERL}" STREQUAL "DEBUG")
     list(APPEND ${DEFS} -DLIBRA_ERL=LIBRA_ERL_DEBUG)
-  elseif("${LIBRA_ERL}" MATCHES "TRACE")
+  elseif("${LIBRA_ERL}" STREQUAL "TRACE")
     list(APPEND ${DEFS} -DLIBRA_ERL=LIBRA_ERL_TRACE)
-  elseif("${LIBRA_ERL}" MATCHES "ALL")
+  elseif("${LIBRA_ERL}" STREQUAL "ALL")
     list(APPEND ${DEFS} -DLIBRA_ERL=LIBRA_ERL_ALL)
-  elseif("${LIBRA_ERL}" MATCHES "INHERIT")
+  elseif("${LIBRA_ERL}" STREQUAL "INHERIT")
 
   else()
     libra_error("Bad Event Reporting (ER) specification '${LIBRA_ERL}'.
@@ -149,6 +195,6 @@ else()
   _gen_erl_defs(_LIBRA_PRIVATE_DEFS)
 endif()
 
-if("${LIBRA_STDLIB}" MATCHES "NONE")
+if("${LIBRA_STDLIB}" STREQUAL "NONE")
   list(APPEND _LIBRA_PUBLIC_DEFS -DLIBRA_NOSTDLIB)
 endif()

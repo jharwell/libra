@@ -18,13 +18,23 @@ workflows across C/C++ projects while remaining fully compatible with CMake.
 Smallest possible project
 =========================
 
+Two files, plus your sources in ``src/``. ``CMakeLists.txt``:
+
 .. code-block:: cmake
 
    cmake_minimum_required(VERSION 3.31)
    project(hello CXX)
 
+   # Where LIBRA's cmake/ directory is; or fetch it with CPM or Conan.
+   list(APPEND CMAKE_MODULE_PATH /path/to/libra/cmake)
    include(libra/project)
-   libra_add_executable(my_app ${hello_CXX_SOURCES})
+
+``cmake/project-local.cmake``, which ``include(libra/project)`` reads to
+find your targets:
+
+.. code-block:: cmake
+
+   libra_add_executable(hello ${hello_CXX_SRC})
 
 No source lists.  No test wiring.  No flags.
 
@@ -34,8 +44,8 @@ configures your toolchain automatically.  See
 
 .. note::
 
-   **Requires** CMake ≥ 3.31 · one of {GCC / Clang / Intel LLVM} · Linux or
-   macOS.  See :ref:`getting-started/installation` for the full requirements and
+   **Requires** CMake ≥ 3.31 · one of {GCC / Clang / Intel LLVM} · Linux
+   (macOS works for the core build, but some features are Linux-only).  See :ref:`getting-started/installation` for the full requirements and
    compiler version table.
 
 ----
@@ -128,9 +138,10 @@ See :ref:`getting-started/choose-your-path` to decide which interface
 suits you.
 
 **Is globbing mandatory?**
-No.  You can disable auto-discovery and pass explicit source lists to
-:cmake:command:`libra_add_executable()` / :cmake:command:`libra_add_library()`.
-See :ref:`reference/variables` for the relevant variables.
+LIBRA always globs ``src/`` into ``${PROJECT_NAME}_CXX_SRC`` /
+``${PROJECT_NAME}_C_SRC``, but you don't have to use those lists: pass your
+own sources to :cmake:command:`libra_add_executable()` /
+:cmake:command:`libra_add_library()` instead.
 
 ----
 

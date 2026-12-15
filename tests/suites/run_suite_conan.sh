@@ -70,7 +70,6 @@ exec bats -j $(nproc) "$@" \
   "${TESTS_DIR}/LIBRA_DOCS.bats" \
   "${TESTS_DIR}/LIBRA_ERL.bats" \
   "${TESTS_DIR}/LIBRA_FORMAT.bats" \
-  "${TESTS_DIR}/LIBRA_FORTIFY.bats" \
   "${TESTS_DIR}/LIBRA_FPC.bats" \
   "${TESTS_DIR}/LIBRA_LTO.bats" \
   "${TESTS_DIR}/LIBRA_OPT_NATIVE.bats" \

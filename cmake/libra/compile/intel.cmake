@@ -1,7 +1,7 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 
 # ##############################################################################
@@ -127,9 +127,13 @@ on the build host:
 CPU name and compilation fails, hence the fallbacks.
 ]]
 
-# Check a flag against every loaded language (C, C++, or both). The result is
-# TRUE only if all loaded compilers accept it, because
-# _LIBRA_OPT_COMPILE_OPTIONS is applied to C and C++ sources alike.
+#[[.rst:
+.. cmake:command:: _libra_intel_check_flag_all_langs
+
+  Check a flag against every loaded language (C, C++, or both). The result is
+  TRUE only if all loaded compilers accept it, because
+  _LIBRA_OPT_COMPILE_OPTIONS is applied to C and C++ sources alike.
+]]
 function(_libra_intel_check_flag_all_langs flag outvar)
   string(REGEX REPLACE "[-=]" "_" checked_flag_output ${flag})
   set(_ok FALSE)
@@ -239,7 +243,7 @@ endif()
 If enabled: ``-fno-rtti``. C++ only.
 ]]
 if(LIBRA_NO_RTTI)
-  list(APPEND _LIBRA_OPT_COMPILE_OPTIONS -fno-rtti)
+  list(APPEND _LIBRA_CXX_ONLY_COMPILE_OPTIONS -fno-rtti)
 endif()
 
 #[[.rst:
@@ -289,53 +293,49 @@ If TSAN is enabled::
 
 ]]
 
-set(MSAN_OPTIONS -fno-omit-frame-pointer -fno-optimize-sibling-calls
+set(_LIBRA_MSAN_FLAGS -fno-omit-frame-pointer -fno-optimize-sibling-calls
                  -fsanitize=memory -fsanitize-memory-track-origins)
-set(ASAN_OPTIONS -fno-omit-frame-pointer -fno-optimize-sibling-calls
+set(_LIBRA_ASAN_FLAGS -fno-omit-frame-pointer -fno-optimize-sibling-calls
                  -fsanitize=address,leak)
-set(SSAN_OPTIONS -fno-omit-frame-pointer -fstack-protector-all
+set(_LIBRA_SSAN_FLAGS -fno-omit-frame-pointer -fstack-protector-all
                  -fstack-protector-strong -fstack-security-check)
-set(UBSAN_OPTIONS -fno-omit-frame-pointer -fsanitize=undefined)
-set(TSAN_OPTIONS -fno-omit-frame-pointer -fsanitize=thread)
+set(_LIBRA_UBSAN_FLAGS -fno-omit-frame-pointer -fsanitize=undefined)
+set(_LIBRA_TSAN_FLAGS -fno-omit-frame-pointer -fsanitize=thread)
 
 set(_LIBRA_SAN_COMPILE_OPTIONS)
 set(_LIBRA_SAN_LINK_OPTIONS)
 set(_LIBRA_SAN_MATCH NO)
 
-if("${LIBRA_SAN}" MATCHES "MSAN")
+if("MSAN" IN_LIST _LIBRA_SAN_LIST)
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${MSAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${MSAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_MSAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_MSAN_FLAGS})
 endif()
 
-if("${LIBRA_SAN}" MATCHES "ASAN")
+if("ASAN" IN_LIST _LIBRA_SAN_LIST)
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${ASAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${ASAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_ASAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_ASAN_FLAGS})
 endif()
 
-if("${LIBRA_SAN}" MATCHES "SSAN")
+if("SSAN" IN_LIST _LIBRA_SAN_LIST)
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${SSAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${SSAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_SSAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_SSAN_FLAGS})
 endif()
 
-if("${LIBRA_SAN}" MATCHES "UBSAN")
+if("UBSAN" IN_LIST _LIBRA_SAN_LIST)
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${UBSAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${UBSAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_UBSAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_UBSAN_FLAGS})
 endif()
 
-if("${LIBRA_SAN}" MATCHES "TSAN")
+if("TSAN" IN_LIST _LIBRA_SAN_LIST)
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${TSAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${TSAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_TSAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_TSAN_FLAGS})
 endif()
 
-if(NOT ${_LIBRA_SAN_MATCH} AND NOT "${LIBRA_SAN}" STREQUAL "NONE")
-  libra_message(WARNING "Bad LIBRA_SAN setting ${LIBRA_SAN}: Must be subset of \
-{MSAN,ASAN,SSAN,UBSAN,TSAN} or set to NONE")
-endif()
 
 # ##############################################################################
 # Profiling Options
@@ -343,23 +343,26 @@ endif()
 #[[.rst:
 .. cmake:variable:: LIBRA_PGO_INTEL
 
-If GEN: ``-fprofile-generate``. Also passed as linker options to
-`${PROJECT_NAME}``.
+If GEN: ``-fprofile-generate=<build>/pgo`` to compiler and linker. The
+``.profraw`` files written there must be merged into ``default.profdata`` with
+``llvm-profdata merge`` before the USE build.
 
-If USE: ``-fprofile-use``
+If USE: ``-fprofile-use=<dir>`` to compiler and linker, where ``<dir>`` is
+:cmake:variable:`LIBRA_PGO_PROFILE_PATH` or ``<build>/pgo``; the compiler reads
+``<dir>/default.profdata``.
 
 This is software PGO. Intel also supports HWPGO experimentally, but it isn't
 ready for prime time yet.
 ]]
 
-if("${LIBRA_PGO}" MATCHES "GEN")
-  set(_LIBRA_PGO_GEN_COMPILE_OPTIONS -fprofile-generate)
-  set(_LIBRA_PGO_GEN_LINK_OPTIONS -fprofile-generate)
+if("${LIBRA_PGO}" STREQUAL "GEN")
+  set(_LIBRA_PGO_GEN_COMPILE_OPTIONS -fprofile-generate=${_LIBRA_PGO_GEN_DIR})
+  set(_LIBRA_PGO_GEN_LINK_OPTIONS -fprofile-generate=${_LIBRA_PGO_GEN_DIR})
 endif()
 
-if("${LIBRA_PGO}" MATCHES "USE")
-  set(_LIBRA_PGO_USE_COMPILE_OPTIONS -fprofile-use)
-  set(_LIBRA_PGO_USE_LINK_OPTIONS -fprofile-use)
+if("${LIBRA_PGO}" STREQUAL "USE")
+  set(_LIBRA_PGO_USE_COMPILE_OPTIONS -fprofile-use=${_LIBRA_PGO_USE_DIR})
+  set(_LIBRA_PGO_USE_LINK_OPTIONS -fprofile-use=${_LIBRA_PGO_USE_DIR})
 endif()
 
 # ##############################################################################
@@ -383,15 +386,15 @@ endif()
 set(_LIBRA_STDLIB_LINK_OPTIONS)
 set(_LIBRA_STDLIB_MATCH NO)
 
-if("${LIBRA_STDLIB}" MATCHES "NONE")
+if("${LIBRA_STDLIB}" STREQUAL "NONE")
   set(_LIBRA_C_STDLIB_LINK_OPTIONS -nostdlib)
   set(_LIBRA_CXX_STDLIB_LINK_OPTIONS -nostdlib)
   set(_LIBRA_STDLIB_MATCH YES)
-elseif("${LIBRA_STDLIB}" MATCHES "STDCXX")
+elseif("${LIBRA_STDLIB}" STREQUAL "STDCXX")
   set(_LIBRA_CXX_STDLIB_COMPILE_OPTIONS -stdlib=libstdc++)
   set(_LIBRA_CXX_STDLIB_LINK_OPTIONS -stdlib=libstdc++)
   set(_LIBRA_STDLIB_MATCH YES)
-elseif("${LIBRA_STDLIB}" MATCHES "CXX")
+elseif("${LIBRA_STDLIB}" STREQUAL "CXX")
   set(_LIBRA_CXX_STDLIB_COMPILE_OPTIONS -stdlib=libc++)
   set(_LIBRA_CXX_STDLIB_LINK_OPTIONS -stdlib=libc++)
   set(_LIBRA_STDLIB_MATCH YES)
@@ -423,17 +426,6 @@ endif()
 # ##############################################################################
 # 32 bit build options
 # ##############################################################################
-if(LIBRA_ENABLE_32BIT)
+if(LIBRA_GLOBAL_32BIT)
   libra_message(FATAL_ERROR "Intel LLVM does not support 32-bit builds")
 endif()
-
-# ##############################################################################
-# Filtering build flags for versioning
-#
-# * No warnings
-# * No -fdiagnostics-XX options
-# * No -fcomment-XX options
-# ##############################################################################
-set(_LIBRA_TARGET_FLAGS_COMPILE_FILTER_REGEX "^-W|diagnostics|comment")
-# Regex intentionally matches nothing
-set(_LIBRA_TARGET_FLAGS_LINK_FILTER_REGEX "XXXXNOMATCHXXXX")

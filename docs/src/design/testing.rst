@@ -45,8 +45,8 @@ The test suite verifies LIBRA under all supported integration methods.
 ``LIBRA_CONSUME_MODE`` is set automatically by the suite scripts but
 can be overridden:
 
-- ``add_subdirectory`` — via CMake's ``add_subdirectory()``
-- ``installed_package`` — via ``find_package()`` after installation
+- :cmake:command:`add_subdirectory` — via CMake's :cmake:command:`add_subdirectory`
+- ``installed_package`` — via :cmake:command:`find_package` after installation
 - ``cpm`` — via `CPM.cmake <https://github.com/cpm-cmake/CPM.cmake>`_
 - ``conan`` — via a Conan-generated CMake toolchain
 
@@ -64,7 +64,7 @@ Environment variables
      - Compiler family: ``gnu``, ``clang``, or ``intel``.
        Default: ``gnu``.
 
-   * - ``CMAKE_BUILD_TYPE``
+   * - :cmake:variable:`CMAKE_BUILD_TYPE`
      - Build type passed to CMake. Default: ``Debug``.
 
    * - ``LOGLEVEL``
@@ -72,6 +72,11 @@ Environment variables
 
    * - ``LIBRA_CONSUME_MODE``
      - Integration method. Set automatically by suite scripts.
+
+   * - ``LIBRA_TEST_GENERATOR``
+     - CMake generator for the sample projects and the CLI fixture, e.g.
+       ``Ninja``. Default: CMake's default (Unix Makefiles).
+       ``LIBRA_NINJA.bats`` and ``cli_ninja.bats`` set it themselves.
 
 Test coverage
 =============

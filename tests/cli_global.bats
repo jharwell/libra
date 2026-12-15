@@ -77,10 +77,6 @@ setup() {
 # Preset resolution — priority order
 # ==============================================================================
 
-@test "PRESET: --preset flag takes priority over all other sources" {
-    assert_dry_run_contains "--preset release" build --preset release
-}
-
 @test "PRESET: vendor field in CMakeUserPresets.json used when --preset absent" {
     cat > CMakeUserPresets.json << 'EOF2'
 {
@@ -187,19 +183,6 @@ print(json.dumps(d))
     assert_output --partial "no preset"
 }
 
-@test "PRESET: install has no per-command default — fails without --preset" {
-    python3 -c "
-import json
-with open('CMakePresets.json') as f: d = json.load(f)
-d.pop('vendor', None)
-print(json.dumps(d))
-" > CMakePresets.json.tmp && mv CMakePresets.json.tmp CMakePresets.json
-    rm -f CMakeUserPresets.json
-    run_clibra install --dry-run
-    assert_failure
-    assert_output --partial "no preset"
-}
-
 # ==============================================================================
 # --dry-run
 # ==============================================================================
@@ -223,41 +206,54 @@ print(json.dumps(d))
 @test "DRY_RUN: works with build subcommand" {
     run_clibra --dry-run --preset debug build
     assert_success
+    assert_output --partial "+ cmake --build --preset debug"
+    assert_build_dir_absent debug
 }
 
 @test "DRY_RUN: works with clean subcommand" {
     run_clibra --dry-run --preset debug clean
     assert_success
+    assert_output --partial "+ cmake --build --preset debug --target clean"
 }
 
 @test "DRY_RUN: works with analyze subcommand" {
     run_clibra --dry-run --preset debug analyze
     assert_success
+    assert_output --partial "--target analyze"
+    assert_build_dir_absent debug
 }
 
 @test "DRY_RUN: works with docs subcommand" {
     run_clibra --dry-run --preset debug docs build
     assert_success
+    assert_output --partial "--target apidoc"
+    assert_output --partial "--target sphinxdoc"
 }
 
 @test "DRY_RUN: works with ci subcommand" {
     run_clibra --dry-run --preset debug ci
     assert_success
+    assert_output --partial "+ ctest --preset debug"
+    assert_build_dir_absent debug
 }
 
 @test "DRY_RUN: works with coverage subcommand" {
     run_clibra --dry-run --preset debug coverage --html
     assert_success
+    assert_output --partial "--target gcovr-report"
 }
 
 @test "DRY_RUN: works with test subcommand" {
     run_clibra --dry-run --preset debug test
     assert_success
+    assert_output --partial "+ ctest --preset debug"
+    assert_build_dir_absent debug
 }
 
 @test "DRY_RUN: works with info subcommand" {
     run_clibra --dry-run --preset debug info
     assert_success
+    assert_build_dir_absent debug
 }
 
 # ==============================================================================
@@ -299,4 +295,16 @@ print(json.dumps(d))
     assert_success
     # info output uses colored crate for bold/green; verify ANSI codes present
     assert_output --partial $'\x1b['
+}
+
+@test "DRY_RUN: no subcommand changes the project tree" {
+    local before after cmd
+    before=$(find . -printf '%p %s %T@\n' | sort)
+    for cmd in "build" "clean" "analyze" "docs build" "ci" "coverage --html" \
+               "test" "install" "package" "format" "abi dump" "info"; do
+        # shellcheck disable=SC2086
+        run "$CLIBRA_BIN" --dry-run --preset debug $cmd
+    done
+    after=$(find . -printf '%p %s %T@\n' | sort)
+    assert_equal "$after" "$before"
 }

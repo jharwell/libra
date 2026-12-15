@@ -53,7 +53,7 @@ LIBRA answers these two questions from deliberately different information:
 
 - **What version is this build?** is answered from the version *baked into the
   build*. At configure time, the version is resolved once and written into the
-  CMake cache; from there it flows into ``project()``, generated build-info
+  CMake cache; from there it flows into :cmake:command:`project`, generated build-info
   files, binaries, and packages. ``clibra version`` reads it back from the
   cache and never consults git. For LIBRA itself, a version baked into
   ``self.cmake`` by packaging takes priority even over git (see
@@ -85,7 +85,7 @@ the highest tag ever created is always correct.
 Your project's version
 ======================
 
-Calling :cmake:command:`libra_extract_version` before ``project()`` gives your
+Calling :cmake:command:`libra_extract_version` before :cmake:command:`project` gives your
 project a version derived from its git state:
 
 .. code-block:: cmake
@@ -138,7 +138,7 @@ only represent the numeric ``MAJOR.MINOR.PATCH`` part:
 - :cmake:variable:`LIBRA_PROJECT_VERSION_PRERELEASE` -- ``dev.3``, or empty for
   stable releases.
 
-After ``project()``, CMake's standard :cmake:variable:`PROJECT_VERSION` and
+After :cmake:command:`project`, CMake's standard :cmake:variable:`PROJECT_VERSION` and
 its ``_MAJOR``/``_MINOR``/``_PATCH`` components are set from the numeric part
 as usual.
 
@@ -272,6 +272,6 @@ To use a locally installed package in preference to fetching:
          -DCMAKE_PREFIX_PATH=/path/to/install \
          ...
 
-With ``CPM_USE_LOCAL_PACKAGES=ON``, CPM attempts ``find_package()`` before
+With ``CPM_USE_LOCAL_PACKAGES=ON``, CPM attempts :cmake:command:`find_package` before
 fetching from git; ``GIT_TAG`` and ``VERSION`` are only used if the local
 package is not found.

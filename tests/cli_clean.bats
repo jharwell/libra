@@ -72,3 +72,17 @@ setup() {
     run_clibra clean --preset no_such_preset_xyzzy
     assert_failure
 }
+
+# ==============================================================================
+# Dry-run safety
+# ==============================================================================
+
+@test "CLEAN: --dry-run --all does not delete the build directory" {
+    run_clibra build --preset debug $CLI_CMAKE_DEFINES
+    assert_success
+    assert_build_dir_exists debug
+
+    run_clibra --dry-run --preset debug clean --all
+    assert_success
+    assert_build_dir_exists debug
+}

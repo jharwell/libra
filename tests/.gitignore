@@ -1,0 +1,3 @@
+# Left by configuring samples in place (LIBRA_LINK_COMPDB, Clang PGO/coverage runs)
+compile_commands.json
+default.profraw

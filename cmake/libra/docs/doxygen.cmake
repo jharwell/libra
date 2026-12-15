@@ -1,7 +1,7 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 
 # ##############################################################################
@@ -30,15 +30,30 @@ function(_libra_apidoc_configure_doxygen APIDOC_TARGET APIDOC_CHECK_TARGET)
     if(DOXYGEN_FOUND)
       # set input and output files
       set(DOXYFILE_IN ${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile.in)
-      set(DOXYFILE_OUT ${CMAKE_BINARY_DIR}/docs/${PROJECT_NAME}/Doxyfile)
+      set(DOXYFILE_OUT ${CMAKE_BINARY_DIR}/${PROJECT_NAME}-docs/Doxyfile)
 
       # request to configure the file
       configure_file(${DOXYFILE_IN} ${DOXYFILE_OUT} @ONLY)
 
+      # apidoc must generate docs even when there are warnings
+      # (WARN_AS_ERROR=NO, warnings shown); apidoc-check must fail on any
+      # warning and print only the warnings (WARN_AS_ERROR=FAIL_ON_WARNINGS,
+      # QUIET). Doxygen has no command-line option to override a setting, so
+      # each target gets a small Doxyfile that @INCLUDEs the project's
+      # configured one and sets those two options. The project's Doxyfile.in
+      # stays the single source for everything else.
+      set(_doxyfile_gen ${DOXYFILE_OUT}-apidoc)
+      set(_doxyfile_check ${DOXYFILE_OUT}-check)
+      file(WRITE ${_doxyfile_gen}
+           "@INCLUDE = \"${DOXYFILE_OUT}\"\nWARN_AS_ERROR = NO\nQUIET = NO\n")
+      file(
+        WRITE ${_doxyfile_check}
+        "@INCLUDE = \"${DOXYFILE_OUT}\"\nWARN_AS_ERROR = FAIL_ON_WARNINGS\nQUIET = YES\n"
+      )
+
       add_custom_target(
         ${APIDOC_TARGET}
-        COMMAND echo WARN_AS_ERROR=NO >> ${DOXYFILE_OUT} && echo QUIET=NO >>
-                ${DOXYFILE_OUT} && ${DOXYGEN_EXECUTABLE} ${DOXYFILE_OUT}
+        COMMAND ${DOXYGEN_EXECUTABLE} ${_doxyfile_gen}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
         COMMENT "Generating ${PROJECT_NAME} API documentation with doxygen"
         VERBATIM)
@@ -46,15 +61,12 @@ function(_libra_apidoc_configure_doxygen APIDOC_TARGET APIDOC_CHECK_TARGET)
         ${APIDOC_TARGET} PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
                                     EXCLUDE_FROM_ALL 1)
 
-      set(DOXYGEN_WARN_AS_ERROR YES)
-
       add_custom_target(
         ${APIDOC_CHECK_TARGET}-doxygen
-        COMMAND
-          echo WARN_AS_ERROR=FAIL_ON_WARNINGS >> ${DOXYFILE_OUT} && echo
-          QUIET=YES >> ${DOXYFILE_OUT} && ${DOXYGEN_EXECUTABLE} ${DOXYFILE_OUT}
+        COMMAND ${DOXYGEN_EXECUTABLE} ${_doxyfile_check}
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-        COMMENT "Checking ${PROJECT_NAME} API documentation with doxygen")
+        COMMENT "Checking ${PROJECT_NAME} API documentation with doxygen"
+        VERBATIM)
       set_target_properties(
         ${APIDOC_CHECK_TARGET}-doxygen PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
                                                   EXCLUDE_FROM_ALL 1)

@@ -1,13 +1,13 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 include(libra/messaging)
 include(libra/utils)
 
-#[[.rst
-.. cmake:command: _libra_register_cppcheck
+#[[.rst:
+.. cmake:command:: _libra_register_cppcheck
 
   Register cppcheck on a target in a specific mode for all configured source
   files.
@@ -50,30 +50,34 @@ function(_libra_register_cppcheck ANALYSIS_TARGET TARGET)
     list(APPEND _ignore_args "-i${_i}")
   endforeach()
 
-  # If a compilation database is used, cppcheck doesn't let you check a specific
-  # file.
+  # With a compilation database cppcheck runs once over the database. The
+  # database also holds tests, dependencies' sources (_deps/, CPM) and the
+  # like, so --file-filter limits the run to the files being analyzed.
   if(LIBRA_USE_COMPDB)
+    set(_filter_args "")
+    foreach(file ${ARGN})
+      list(APPEND _filter_args "--file-filter=${file}")
+    endforeach()
     add_custom_target(
       ${ANALYSIS_TARGET}
       COMMAND
         ${cppcheck_EXECUTABLE}
-        --project=${PROJECT_BINARY_DIR}/compile_commands.json
+        --project=${PROJECT_BINARY_DIR}/compile_commands.json ${_filter_args}
         --enable=warning,style,performance,portability --verbose ${STD_ARGS}
         --inline-suppr ${_suppr_args} ${_ignore_args}
         ${LIBRA_CPPCHECK_EXTRA_ARGS} --error-exitcode=1
-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/src
-      COMMENT "Running ${cppcheck_EXECUTABLE} with compdb")
+      WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+      COMMENT "Running ${cppcheck_EXECUTABLE} with compdb"
+      VERBATIM)
   else()
     add_custom_target(${ANALYSIS_TARGET})
 
+    _libra_analyze_build_fixeddb_for_target(${TARGET} EXTRACTED_ARGS)
     foreach(file ${ARGN})
       # We create one target per file we want to analyze so that we can do
-      # analysis in parallel if desired. Targets can't have '/' on '.' in their
-      # names, hence the replacements.
-      string(REPLACE "/" "_" file_target "${file}")
-      string(REPLACE "." "_" file_target "${file_target}")
-
-      _libra_analyze_build_fixeddb_for_target(${TARGET} EXTRACTED_ARGS)
+      # analysis in parallel if desired. See _libra_file_target_name for
+      # how the file becomes part of the target name.
+      _libra_file_target_name("${file}" file_target)
 
       add_custom_target(
         ${ANALYSIS_TARGET}-${file_target}
@@ -92,8 +96,8 @@ function(_libra_register_cppcheck ANALYSIS_TARGET TARGET)
                                                       1 EXCLUDE_FROM_ALL 1)
 endfunction()
 
-#[[.rst
-.. cmake:command: _libra_register_checker_cppcheck
+#[[.rst:
+.. cmake:command:: _libra_register_checker_cppcheck
 
   Calls :cmake:command:`_libra_register_cppcheck` in CHECK mode: analyze
   only.

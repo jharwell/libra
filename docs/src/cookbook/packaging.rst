@@ -8,7 +8,7 @@ Packaging and Installing
 
 This guide covers how to configure a LIBRA project for installation and
 packaging — making your library consumable by other CMake projects via
-``find_package()``, generating distributable packages (``.deb``, ``.rpm``,
+:cmake:command:`find_package`, generating distributable packages (``.deb``, ``.rpm``,
 archives), and optionally exposing components so downstream projects can
 request only what they need.
 
@@ -22,7 +22,7 @@ Basic installation
 ==================
 
 The minimum setup to make your library installable and usable with
-``find_package()`` is two calls in ``cmake/project-local.cmake``:
+:cmake:command:`find_package` is two calls in ``cmake/project-local.cmake``:
 
 .. code-block:: cmake
 
@@ -49,7 +49,7 @@ dependencies:
    include("${CMAKE_CURRENT_LIST_DIR}/mylib-exports.cmake")
    check_required_components(mylib)
 
-If your library depends on other packages, add ``find_dependency()`` calls
+If your library depends on other packages, add :cmake:command:`find_dependency` calls
 before the ``include()``:
 
 .. code-block::
@@ -65,9 +65,9 @@ before the ``include()``:
 
 .. NOTE::
 
-   Do **not** add ``find_dependency()`` for header-only dependencies passed
+   Do **not** add :cmake:command:`find_dependency` for header-only dependencies passed
    directly to :cmake:command:`libra_configure_exports` — this causes an
-   infinite loop when ``find_package()`` is called.
+   infinite loop when :cmake:command:`find_package` is called.
 
 .. _cookbook/packaging/headers:
 
@@ -104,7 +104,7 @@ install them alongside the config file:
    libra_install_cmake_modules(mylib cmake/modules)         # whole directory
    libra_install_cmake_modules(mylib cmake/MyHelpers.cmake) # individual file
 
-Installed modules land in ``${CMAKE_INSTALL_LIBDIR}/cmake/mylib/`` and are
+Installed modules land in :cmake:variable:`CMAKE_INSTALL_LIBDIR`\ ``/cmake/mylib/`` and are
 accessible to downstream projects after ``find_package(mylib)``.
 
 .. _cookbook/packaging/components:
@@ -143,7 +143,7 @@ downstream projects link ``mylib_networking`` explicitly.
 
 Whichever strategy you use, call :cmake:command:`libra_check_components` at
 the end of ``cmake/config.cmake.in`` so missing required components produce a
-clear error at ``find_package()`` time:
+clear error at :cmake:command:`find_package` time:
 
 .. code-block::
 
@@ -230,44 +230,34 @@ Packages land in the build directory. Filename format per generator:
 
 **Overriding CPack variables**
 
-Set any ``CPACK_*`` variable *before* calling ``libra_configure_cpack()``
-to override its defaults. The full set of overridable variables:
+``libra_configure_cpack()`` sets only what its arguments supply and what LIBRA
+wants to differ from CPack's own defaults; everything else (package name and
+version, DEB section and priority, RPM release, ...) is left to
+:cmake:module:`CPack` and its generators. Every variable it sets is a default:
+set it *before* the call and your value is kept. It sets:
 
-.. list-table::
-   :widths: 40 30 30
-   :header-rows: 1
+- from the arguments: :cmake:variable:`CPACK_GENERATOR`,
+  :cmake:variable:`CPACK_PACKAGE_DESCRIPTION_SUMMARY`,
+  :cmake:variable:`CPACK_PACKAGE_DESCRIPTION`,
+  :cmake:variable:`CPACK_PACKAGE_VENDOR`, :cmake:variable:`CPACK_PACKAGE_CONTACT`,
+  :cmake:variable:`CPACK_PACKAGE_HOMEPAGE_URL`, and for RPM
+  :cmake:variable:`CPACK_RPM_PACKAGE_URL` and
+  :cmake:variable:`CPACK_RPM_PACKAGE_DESCRIPTION`;
+- :cmake:variable:`CPACK_RESOURCE_FILE_LICENSE` and
+  :cmake:variable:`CPACK_RESOURCE_FILE_README` (see below);
+- :cmake:variable:`CPACK_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS`, so
+  directories are ``0755``;
+- DEB: :cmake:variable:`CPACK_DEBIAN_FILE_NAME` (``DEB-DEFAULT``),
+  :cmake:variable:`CPACK_DEBIAN_PACKAGE_SHLIBDEPS`,
+  :cmake:variable:`CPACK_DEBIAN_PACKAGE_GENERATE_SHLIBS` and
+  :cmake:variable:`CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION` (all on);
+- RPM: :cmake:variable:`CPACK_RPM_FILE_NAME` (``RPM-DEFAULT``),
+  :cmake:variable:`CPACK_RPM_PACKAGE_GROUP` (``Development/Libraries``),
+  :cmake:variable:`CPACK_RPM_PACKAGE_LICENSE` (detected, see below) and
+  :cmake:variable:`CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION` (the
+  ``/usr/local`` directories).
 
-   * - Variable
-     - Default
-     - Notes
-
-   * - ``CPACK_PACKAGE_INSTALL_DIRECTORY``
-     - ``${CMAKE_INSTALL_PREFIX}``
-     - Install prefix inside the package
-
-   * - ``CPACK_PACKAGE_FILE_NAME``
-     - ``${PROJECT_NAME}-${VERSION}-${ARCH}``
-     - Override to set a fixed filename
-
-   * - ``CPACK_DEBIAN_PACKAGE_SECTION``
-     - ``devel``
-     -
-
-   * - ``CPACK_DEBIAN_PACKAGE_PRIORITY``
-     - ``optional``
-     -
-
-   * - ``CPACK_RPM_PACKAGE_GROUP``
-     - ``Development/Libraries``
-     -
-
-   * - ``CPACK_RPM_PACKAGE_LICENSE``
-     - Auto-detected from ``LICENSE*``
-     - Set manually if auto-detection fails
-
-   * - ``CPACK_RPM_PACKAGE_RELEASE``
-     - ``1``
-     -
+For example:
 
 .. code-block:: cmake
 
@@ -277,10 +267,11 @@ to override its defaults. The full set of overridable variables:
 
    libra_configure_cpack(...)
 
-License auto-detection reads the first 200 bytes of your ``LICENSE`` file
-and recognises MIT, Apache, GPL, and BSD. For anything else set
-``CPACK_RPM_PACKAGE_LICENSE`` manually or a warning is emitted and
-``"Unknown"`` is used.
+The license file is the first (alphabetically) of ``LICENSE*`` and
+``COPYING*`` in the project's source directory; the README is the first
+``README*``. License auto-detection recognises MIT, Apache-2.0 and BSD. For
+anything else, including GPL-family licenses, set :cmake:variable:`CPACK_RPM_PACKAGE_LICENSE`
+yourself; otherwise a warning is emitted and ``"Unknown"`` is used.
 
 .. NOTE::
 

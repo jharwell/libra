@@ -1,10 +1,5 @@
 {
     "version": 6,
-    "vendor": {
-        "libra": {
-            "defaultConfigurePreset": "debug"
-        }
-    },
     "configurePresets": [
         {
             "name": "base",
@@ -17,7 +12,6 @@
                 "LIBRA_ANALYSIS": "OFF",
                 "LIBRA_SUMMARY": "OFF",
                 "LIBRA_SAN": "NONE",
-                "LIBRA_FORTIFY": "NONE",
                 "LIBRA_FPC": "INHERIT",
                 "LIBRA_ERL": "INHERIT",
                 "LIBRA_STDLIB": "UNDEFINED",
@@ -105,7 +99,7 @@
             "description": "Debug build instrumented for valgrind memcheck",
             "inherits": "debug",
             "cacheVariables": {
-                "LIBRA_VALGRIND": "ON"
+                "LIBRA_VALGRIND_COMPAT": "ON"
             }
         },
         {
@@ -128,15 +122,6 @@
             }
         },
         {
-            "name": "fortify",
-            "displayName": "Fortified",
-            "description": "Release build with all hardening/fortify options enabled",
-            "inherits": "release",
-            "cacheVariables": {
-                "LIBRA_FORTIFY": "ALL"
-            }
-        },
-        {
             "name": "pgo-gen",
             "displayName": "PGO (generate)",
             "description": "Instrumented build to collect PGO profiles",
@@ -152,7 +137,8 @@
             "description": "Optimized build using a previously collected PGO profile",
             "inherits": "release",
             "cacheVariables": {
-                "LIBRA_PGO": "USE"
+                "LIBRA_PGO": "USE",
+                "LIBRA_PGO_PROFILE_PATH": "${sourceDir}/build/pgo-gen/pgo"
             }
         },
         {
@@ -165,68 +151,110 @@
                 "LIBRA_DOCS": "ON",
                 "LIBRA_TESTS": "OFF"
             }
+        },
+        {
+            "name": "ci",
+            "displayName": "CI",
+            "description": "Debug build with tests and code coverage (clibra ci's default)",
+            "inherits": "ci-debug"
+        },
+        {
+            "name": "format",
+            "displayName": "Formatting",
+            "description": "Configure with only the format targets enabled (clibra format's default)",
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "LIBRA_FORMAT": "ON"
+            }
+        },
+        {
+            "name": "abi",
+            "displayName": "ABI checking",
+            "description": "Release build with ABI dump/check targets (clibra abi's default)",
+            "inherits": "release",
+            "cacheVariables": {
+                "LIBRA_ABI": "ON"
+            }
         }
     ],
-
     "buildPresets": [
         {
             "name": "debug",
             "configurePreset": "debug",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "release",
             "configurePreset": "release",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "ci-debug",
             "configurePreset": "ci-debug",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "ci-release",
             "configurePreset": "ci-release",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "asan",
             "configurePreset": "asan",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "tsan",
             "configurePreset": "tsan",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "ubsan",
             "configurePreset": "ubsan",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "msan",
             "configurePreset": "msan",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "valgrind",
             "configurePreset": "valgrind",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "coverage",
             "configurePreset": "coverage",
-            "environment": { "CTEST_OUTPUT_ON_FAILURE": "1" }
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
         },
         {
             "name": "analyze",
             "configurePreset": "analyze",
-            "targets": ["analyze"]
-        },
-        {
-            "name": "fortify",
-            "configurePreset": "fortify"
+            "targets": [
+                "analyze"
+            ]
         },
         {
             "name": "pgo-gen",
@@ -239,60 +267,103 @@
         {
             "name": "docs",
             "configurePreset": "docs",
-            "targets": ["docs"]
+            "targets": [
+                "sphinxdoc"
+            ]
+        },
+        {
+            "name": "ci",
+            "configurePreset": "ci",
+            "environment": {
+                "CTEST_OUTPUT_ON_FAILURE": "1"
+            }
+        },
+        {
+            "name": "format",
+            "configurePreset": "format"
+        },
+        {
+            "name": "abi",
+            "configurePreset": "abi"
         }
     ],
-
     "testPresets": [
         {
             "name": "debug",
             "configurePreset": "debug",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
         },
         {
             "name": "release",
             "configurePreset": "release",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
         },
         {
             "name": "ci-debug",
             "configurePreset": "ci-debug",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
         },
         {
             "name": "ci-release",
             "configurePreset": "ci-release",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
         },
         {
             "name": "asan",
             "configurePreset": "asan",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
         },
         {
             "name": "tsan",
             "configurePreset": "tsan",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
         },
         {
             "name": "ubsan",
             "configurePreset": "ubsan",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
         },
         {
             "name": "msan",
             "configurePreset": "msan",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
         },
         {
             "name": "valgrind",
             "configurePreset": "valgrind",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
         },
         {
             "name": "coverage",
             "configurePreset": "coverage",
-            "output": { "outputOnFailure": true }
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "ci",
+            "configurePreset": "ci",
+            "output": {
+                "outputOnFailure": true
+            }
         }
     ]
 }

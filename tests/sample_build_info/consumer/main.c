@@ -1,7 +1,7 @@
 /*
  * Copyright 2025 John Harwell, All rights reserved.
  *
- * SPDX-License Identifier: MIT
+ * SPDX-License-Identifier: MIT
  *
  * Minimal consumer executable.  Links against sample_build_info library to
  * test PUBLIC/PRIVATE define propagation.  The interesting output is in the

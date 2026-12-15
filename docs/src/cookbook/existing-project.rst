@@ -20,7 +20,7 @@ The integration method determines how CMake finds LIBRA. See
 2. Include LIBRA After project()
 ================================
 
-LIBRA must be included **after** the ``project()`` declaration so that
+LIBRA must be included **after** the :cmake:command:`project` declaration so that
 the compiler and language are known:
 
 .. code-block:: cmake
@@ -46,7 +46,7 @@ includes this file automatically. Move your target definitions here:
 ===========================
 
 LIBRA only manages targets registered with its own wrappers. Your
-existing ``add_executable()`` and ``add_library()`` calls continue to
+existing :cmake:command:`add_executable` and :cmake:command:`add_library` calls continue to
 work, but those targets will not receive LIBRA's compiler flags,
 diagnostic options, or quality-gate targets by default.
 
@@ -160,10 +160,10 @@ Common Issues
 **"Duplicate target name"**
    If you have both an existing ``add_executable(my_app ...)`` and a new
    ``libra_add_executable(...)`` in the same ``CMakeLists.txt``, CMake
-   will error. Remove the old ``add_executable()`` call once you've
+   will error. Remove the old :cmake:command:`add_executable` call once you've
    migrated to the LIBRA wrapper.
 
 **"LIBRA features applied to wrong targets"**
    LIBRA only applies to the root project's registered targets. If you
-   have sub-projects via ``add_subdirectory()``, their targets are
+   have sub-projects via :cmake:command:`add_subdirectory`, their targets are
    unaffected — this is intentional. See :ref:`concepts/targets`.

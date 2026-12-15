@@ -32,8 +32,9 @@ pub struct CommonArgs {
     #[arg(short = 'k', long, global = true)]
     pub keep_going: bool,
 
-    /// The target to operate on.
-    #[arg(short, long)]
+    /// Only this shared library (its CMake target name, e.g. `mylib`); runs
+    /// abi-dump-<lib> / abi-check-<lib>. Default: all shared libraries.
+    #[arg(short, long, value_name = "LIBRARY")]
     pub target: Option<String>, // None = all
 }
 #[derive(clap::Parser, Debug)]
@@ -51,7 +52,15 @@ pub struct ABIArgs {
 // ---------------------------------------------------------------------------
 // Private API
 // ---------------------------------------------------------------------------
-fn run_target(ctx: &runner::Context, args: &ABIArgs, target: &str) -> anyhow::Result<()> {
+/// `umbrella` is abi-dump or abi-check: its availability says whether the tool
+/// was found. `target` is the umbrella itself or the per-library target, which
+/// isn't listed in libra_targets.json.
+fn run_target(
+    ctx: &runner::Context,
+    args: &ABIArgs,
+    umbrella: &str,
+    target: &str,
+) -> anyhow::Result<()> {
     preset::ensure_project_root(ctx)?;
     let preset = preset::resolve(ctx, Some("abi"))?;
     let bdir = cmake::binary_dir(&preset)
@@ -62,9 +71,9 @@ fn run_target(ctx: &runner::Context, args: &ABIArgs, target: &str) -> anyhow::Re
     if !ctx.dry_run {
         cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_ABI")?;
 
-        match cmake::target_status(target, &preset, &bdir)? {
+        match cmake::target_status(umbrella, &preset, &bdir)? {
             cmake::TargetStatus::Unavailable(reason) => {
-                anyhow::bail!("ABI target {} disabled (reason: {})", &target, reason);
+                anyhow::bail!("ABI target {} disabled (reason: {})", umbrella, reason);
             }
             cmake::TargetStatus::Available => {}
         }
@@ -85,16 +94,15 @@ fn run_target(ctx: &runner::Context, args: &ABIArgs, target: &str) -> anyhow::Re
 pub fn run(ctx: &runner::Context, args: ABIArgs) -> anyhow::Result<()> {
     debug!("Begin");
 
-    match &args.command {
-        ABISubCommand::Dump => match &args.common.target {
-            Some(t) => run_target(ctx, &args, t)?,
-            None => run_target(ctx, &args, "abi-dump")?,
-        },
-        ABISubCommand::Check => match &args.common.target {
-            Some(t) => run_target(ctx, &args, t)?,
-            None => run_target(ctx, &args, "abi-check")?,
-        },
-    }
+    let umbrella = match &args.command {
+        ABISubCommand::Dump => "abi-dump",
+        ABISubCommand::Check => "abi-check",
+    };
+    let target = match &args.common.target {
+        Some(lib) => format!("{umbrella}-{lib}"),
+        None => umbrella.to_string(),
+    };
+    run_target(ctx, &args, umbrella, &target)?;
 
     Ok(())
 }

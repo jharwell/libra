@@ -29,7 +29,7 @@ non-functional — it does not exist, and attempting to build it produces
 a clear error.
 
 The same flag also serves as the guard that ``clibra`` checks before
-running a subcommand. ``clibra test`` reads ``LIBRA_TESTS`` from the
+running a subcommand. ``clibra test`` reads :cmake:variable:`LIBRA_TESTS` from the
 CMake cache of the resolved build directory and fails early with an
 actionable message if it is ``OFF``, rather than letting the build fail
 mid-way with a cryptic "no rule to make target" error.
@@ -153,11 +153,6 @@ in IDE preset pickers and can be driven by plain ``cmake`` as well as
        ``cmake --build --preset analyze`` runs analysis directly without
        building the full project first.
 
-   * - ``fortify``
-     - inherits ``release`` + ``LIBRA_FORTIFY=ALL``
-     - Release build with all hardening options. Separate because
-       fortification can affect ABI and is not universally appropriate.
-
    * - ``valgrind``
      - inherits ``debug`` + ``LIBRA_VALGRIND_COMPAT=ON``
      - Valgrind-compatible codegen (disabling SSE/AVX) affects the whole
@@ -165,7 +160,8 @@ in IDE preset pickers and can be driven by plain ``cmake`` as well as
 
    * - ``pgo-gen`` / ``pgo-use``
      - inherit ``release``; set ``LIBRA_PGO=GEN`` (+ ``LIBRA_LTO=OFF``) /
-       ``LIBRA_PGO=USE``
+       ``LIBRA_PGO=USE`` (+ :cmake:variable:`LIBRA_PGO_PROFILE_PATH` pointing at the GEN
+       build's ``pgo/``)
      - Two-phase PGO. Kept as composable presets rather than one
        ``performance`` preset, which would conflate native-opt, LTO, and
        PGO — three independent concerns.

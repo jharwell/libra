@@ -11,7 +11,7 @@ Configure (if needed) and build the project.
 
    clibra build --preset debug
    clibra build --preset debug --target mylib   # build one target
-   clibra build --preset release --lto          # build with LTO
+   clibra build --preset release --reconfigure -DLIBRA_LTO=ON   # build with LTO
 
 On first run, ``clibra`` detects that no build directory exists and runs
 the configure step automatically. Subsequent runs skip configure unless
@@ -34,11 +34,14 @@ silently ignoring them.
 LTO
 ---
 
-``--lto`` enables link-time optimization by appending ``LIBRA_LTO=YES`` to
-the configure step, and ``--no-lto`` disables it, without requiring a
-dedicated LTO preset. Either flag triggers a reconfigure only when the
-requested LTO state differs from what the existing cache already holds, so
-repeated builds with the same flag do not needlessly reconfigure.
+``clibra`` has no LTO flag. Turn LTO on through the preset's
+``cacheVariables`` or for one build with a define:
+
+.. code-block:: bash
+
+   clibra build --preset release --reconfigure -DLIBRA_LTO=ON
+
+See :cmake:variable:`LIBRA_LTO`.
 
 CMake equivalent
 ----------------
@@ -77,10 +80,6 @@ Incremental:
 
    * - ``--clean`` given
      - Runs build with ``--clean-first``; does not reconfigure.
-
-   * - ``--lto`` / ``--no-lto`` given
-     - Reconfigures with ``LIBRA_LTO`` set accordingly, but only if the
-       cache does not already match; then builds.
 
    * - ``-D`` given, build dir present, no ``--reconfigure`` / ``--fresh``
      - Aborts with an error (defines would be ignored).

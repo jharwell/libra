@@ -137,7 +137,7 @@ class LibraConan(ConanFile):
         for pattern in (
             "*.clang-format",
             "*.clang-tidy-c",
-            ".clang-tidy-cxx",
+            "*.clang-tidy-cxx",
             "*.cmake-format",
         ):
             copy(
