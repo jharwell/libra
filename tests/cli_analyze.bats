@@ -116,3 +116,31 @@ setup() {
     run_clibra analyze --preset no_such_preset_xyzzy
     assert_failure
 }
+
+# ==============================================================================
+# --fix and --verbose
+# ==============================================================================
+
+@test "ANALYZE: --fix with no tool targets fix" {
+    run_clibra --dry-run analyze --fix --preset analyze
+    assert_success
+    assert_output --partial "--target fix "
+}
+
+@test "ANALYZE: --fix clang-tidy targets fix-clang-tidy" {
+    assert_dry_run_contains "--target fix-clang-tidy" analyze --fix clang-tidy --preset analyze
+}
+
+@test "ANALYZE: --fix clang-check targets fix-clang-check" {
+    assert_dry_run_contains "--target fix-clang-check" analyze --fix clang-check --preset analyze
+}
+
+@test "ANALYZE: --fix cppcheck fails: cppcheck has no fixer" {
+    run_clibra --dry-run analyze --fix cppcheck --preset analyze
+    assert_failure
+    assert_output --partial "cppcheck has no fix target"
+}
+
+@test "ANALYZE: --verbose is forwarded" {
+    assert_dry_run_contains "--verbose" analyze --verbose --preset analyze
+}

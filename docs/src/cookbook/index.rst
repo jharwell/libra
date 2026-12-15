@@ -19,6 +19,10 @@ details, follow the cross-references into :ref:`cli` and :ref:`reference`.
    sanitizers
    coverage
    analysis
+   format
    pgo
+   abi
+   fpc-erl
    documentation
    packaging
+   header-only

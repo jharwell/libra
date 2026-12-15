@@ -13,7 +13,14 @@ include!("src/utils.rs");
 
 // Public API
 fn main() {
-    let from_git = versioning_resolve_self();
+    // The LIBRA checkout this crate lives in, wherever Cargo.toml is.
+    let manifest_dir =
+        std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".into()));
+    let root = versioning_find_libra_root(&manifest_dir);
+    let from_git = match &root {
+        Some(r) => versioning_resolve_self(r),
+        None => Err(anyhow::anyhow!("no LIBRA checkout above {}", manifest_dir.display())),
+    };
 
     let resolved = from_git.ok().unwrap_or_else(|| {
         // Fallback: parse CARGO_PKG_VERSION, or 0.0.0 if that fails/absent.
@@ -34,7 +41,9 @@ fn main() {
 
     eprintln!("build.rs: resolved version={}", resolved.full);
     println!("cargo:rustc-env=LIBRA_VERSION={}", resolved.full);
-    println!("cargo:rerun-if-changed=.git/HEAD");
-    println!("cargo:rerun-if-changed=.git/refs");
-    println!("cargo:rerun-if-changed=.git/packed-refs");
+    if let Some(r) = &root {
+        for f in [".git/HEAD", ".git/refs", ".git/packed-refs"] {
+            println!("cargo:rerun-if-changed={}", r.join(f).display());
+        }
+    }
 }

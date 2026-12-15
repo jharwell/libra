@@ -39,8 +39,11 @@ if(LIBRA_DOCS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 
   # Handy checking tools
   libra_message(STATUS "Configuring apidoc tools: checkers")
-  _libra_apidoc_register_clang(apidoc-check-clang ${${PROJECT_NAME}_DOCS_SRC}
-                               ${${PROJECT_NAME}_DOCS_HEADERS})
+  if(clang_EXECUTABLE)
+    _libra_apidoc_register_clang(
+      apidoc-check-clang ${${PROJECT_NAME}_DOCS_SRC}
+      ${${PROJECT_NAME}_DOCS_HEADERS})
+  endif()
 
   libra_message(STATUS "Configuring sphinxdoc")
   include(libra/docs/sphinx)

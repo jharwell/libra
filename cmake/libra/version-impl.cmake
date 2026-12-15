@@ -33,7 +33,7 @@ function(_libra_resolve_self_version)
 
   _libra_resolve_from_baked(_v)
   if(NOT _v_full)
-    _libra_resolve_from_git("${_libra_root}" TRUE FALSE _v)
+    _libra_resolve_from_git("${_libra_root}" TRUE _v)
   endif()
   if(NOT _v_full)
     set(_v_full "0.0.0")
@@ -56,12 +56,7 @@ endfunction()
 # scope; all empty if nothing could be resolved.
 # ------------------------------------------------------------------------------
 # cmake-format: on
-function(
-  _libra_resolve_from_git
-  _dir
-  _require_toplevel
-  _warn
-  _prefix)
+function(_libra_resolve_from_git _dir _require_toplevel _prefix)
   set(_full "")
   set(_numeric "")
   set(_prerelease "")
@@ -102,11 +97,11 @@ function(
       _libra_parse_git_describe("${_described}")
       _libra_assemble_full()
       if(NOT _full)
-        message(WARNING "[LIBRA] unrecognized git describe format "
-                        "'${_described}' in ${_dir}.")
+        libra_message(WARNING "unrecognized git describe format "
+                      "'${_described}' in ${_dir}.")
       elseif(_distance AND _warn)
-        message(WARNING "[LIBRA] libra_extract_version: building an untagged "
-                        "commit; version ${_full} is not releasable.")
+        libra_message(DEBUG "libra_extract_version: building an untagged "
+                      "commit; version ${_full} is not releasable.")
       endif()
     endif()
   endif()
@@ -114,20 +109,22 @@ function(
   _libra_return_version(${_prefix})
 endfunction()
 
-# cmake-format: off
-# ------------------------------------------------------------------------------
-# Internal helper: read LIBRA's baked self.cmake.
-#
-# Accepts every form a bake can take:
-#   0.13.13 / v0.13.13-dev.2          (Conan package() from a tag)
-#   0.13.12+3.g5f7115c                (Conan package() from an untagged commit)
-#   v0.13.12-3-g5f7115c               (git archive export-subst, untagged)
-# The committed template (unexpanded $Format:...$) counts as "not baked".
-#
-# Sets <prefix>_full, <prefix>_numeric, <prefix>_prerelease in the caller's
-# scope; all empty if nothing usable is baked.
-# ------------------------------------------------------------------------------
-# cmake-format: on
+#[[.rst:
+.. cmake:command:: _libra_resolve_from_baked
+
+  Internal helper: read LIBRA's baked self.cmake.
+
+  Accepts every form a bake can take::
+
+    0.13.13 / v0.13.13-dev.2          (Conan package() from a tag)
+    0.13.12+3.g5f7115c                (Conan package() from an untagged commit)
+    v0.13.12-3-g5f7115c               (git archive export-subst, untagged)
+
+  The committed template (unexpanded $Format:...$) counts as "not baked".
+
+  Sets <prefix>_full, <prefix>_numeric, <prefix>_prerelease in the caller's
+  scope; all empty if nothing usable is baked.
+]]
 function(_libra_resolve_from_baked _prefix)
   set(_full "")
   set(_numeric "")
@@ -147,16 +144,16 @@ function(_libra_resolve_from_baked _prefix)
   _libra_return_version(${_prefix})
 endfunction()
 
-# cmake-format: off
-# ------------------------------------------------------------------------------
-# Internal helper: run git in <dir> and capture trimmed stdout into <out_var>.
-#
-# Sets <out_var> to the empty string on any failure -- git not installed
-# (command not found), not a repo, no tags, no exact match, etc. -- so callers
-# can treat "" as "unavailable" and fall through the resolution chain. Sets
-# <out_var> in the caller's scope via macro.
-# ------------------------------------------------------------------------------
-# cmake-format: on
+#[[.rst:
+.. cmake:command:: _libra_git
+
+  Internal helper: run git in <dir> and capture trimmed stdout into <out_var>.
+
+  Sets <out_var> to the empty string on any failure -- git not installed
+  (command not found), not a repo, no tags, no exact match, etc. -- so callers
+  can treat "" as "unavailable" and fall through the resolution chain. Sets
+  <out_var> in the caller's scope via macro.
+]]
 macro(_libra_git _git_dir _out_var)
   execute_process(
     COMMAND git ${ARGN}
@@ -170,8 +167,12 @@ macro(_libra_git _git_dir _out_var)
   endif()
 endmacro()
 
-# Internal helper: export _full/_numeric/_prerelease as <prefix>_* to the caller
-# of the enclosing function.
+#[[.rst:
+.. cmake:command:: _libra_return_version
+
+  Internal helper: export _full/_numeric/_prerelease as <prefix>_* to the caller
+  of the enclosing function.
+]]
 macro(_libra_return_version _pfx)
   set(${_pfx}_full
       "${_full}"
@@ -184,9 +185,13 @@ macro(_libra_return_version _pfx)
       PARENT_SCOPE)
 endmacro()
 
-# Internal helper: build _full from _numeric, _prerelease, _distance, _sha.
-# _full is empty if _numeric is. A distance of 0 means HEAD is the tagged
-# commit, so no build metadata is appended.
+#[[.rst:
+.. cmake:command:: _libra_assemble_full
+
+  Internal helper: build _full from _numeric, _prerelease, _distance, _sha.
+  _full is empty if _numeric is. A distance of 0 means HEAD is the tagged
+  commit, so no build metadata is appended.
+]]
 macro(_libra_assemble_full)
   set(_full "")
   if(_numeric)
@@ -200,9 +205,13 @@ macro(_libra_assemble_full)
   endif()
 endmacro()
 
-# Internal helper: parse a version string that may be a tag, a SemVer version
-# with +build metadata, or git-describe output. Sets _numeric, _prerelease,
-# _full in the caller's scope.
+#[[.rst:
+.. cmake:command:: _libra_parse_version_string
+
+  Internal helper: parse a version string that may be a tag, a SemVer version
+  with +build metadata, or git-describe output. Sets _numeric, _prerelease,
+  _full in the caller's scope.
+]]
 macro(_libra_parse_version_string _raw_ver)
   set(_distance "")
   set(_sha "")
@@ -224,53 +233,75 @@ macro(_libra_parse_version_string _raw_ver)
   endif()
 endmacro()
 
-# cmake-format: off
-# ------------------------------------------------------------------------------
-# Internal helper: parse a raw tag string into _numeric and _prerelease.
-#
-# Accepts tags of the forms:
-#   v1.5.0          -> _numeric = 1.5.0   _prerelease = ""
-#   v1.5.0-dev.3    -> _numeric = 1.5.0   _prerelease = dev.3
-#   v1.5.0-rc.1     -> _numeric = 1.5.0   _prerelease = rc.1
-#
-# Sets _numeric and _prerelease in the caller's local scope via macro (avoids
-# PARENT_SCOPE boilerplate at every callsite inside the function). On a
-# non-matching tag, sets _numeric to "" so callers can detect the failure and
-# continue down the resolution chain rather than hard-coding 0.0.0 here.
-# ------------------------------------------------------------------------------
-# cmake-format: on
+#[[.rst:
+.. cmake:command:: _libra_parse_semver_tag
+
+  Internal helper: parse a raw tag string into _numeric and _prerelease.
+
+  Accepts tags of the forms:
+    v1.5.0          -> _numeric = 1.5.0   _prerelease = ""
+    v1.5.0-dev.3    -> _numeric = 1.5.0   _prerelease = dev.3
+    v1.5.0-rc.1     -> _numeric = 1.5.0   _prerelease = rc.1
+
+  Sets _numeric and _prerelease in the caller's local scope via macro (avoids
+  PARENT_SCOPE boilerplate at every callsite inside the function). On a
+  non-matching tag, sets _numeric to "" so callers can detect the failure and
+  continue down the resolution chain rather than hard-coding 0.0.0 here.
+
+  Accepts exactly SemVer 2.0.0 (without build metadata), so every version CMake
+  resolves also parses in clibra: no leading zeros in numeric fields or numeric
+  prerelease identifiers, and prerelease identifiers of [0-9A-Za-z-] separated
+  by single dots (so "rc_1" or "rc..1" are not versions).
+]]
 macro(_libra_parse_semver_tag _raw)
   string(REGEX REPLACE "^v" "" _stripped "${_raw}")
+  set(_numeric "")
+  set(_prerelease "")
 
   if(_stripped MATCHES
-     "^([0-9]+\\.[0-9]+\\.[0-9]+)(-([a-zA-Z0-9][a-zA-Z0-9._-]*))?$")
-    set(_numeric "${CMAKE_MATCH_1}")
-    set(_prerelease "${CMAKE_MATCH_3}")
-  else()
-    set(_numeric "")
-    set(_prerelease "")
+     "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-([0-9A-Za-z.-]+))?$"
+  )
+    set(_libra_semver_core "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}")
+    set(_libra_semver_pre "${CMAKE_MATCH_5}")
+    set(_libra_semver_ok TRUE)
+    if(NOT "${_libra_semver_pre}" STREQUAL "")
+      if(_libra_semver_pre MATCHES "^\\.|\\.$|\\.\\.")
+        set(_libra_semver_ok FALSE)
+      else()
+        string(REPLACE "." ";" _libra_semver_ids "${_libra_semver_pre}")
+        foreach(_libra_semver_id IN LISTS _libra_semver_ids)
+          if(_libra_semver_id MATCHES "^0[0-9]+$")
+            set(_libra_semver_ok FALSE)
+          endif()
+        endforeach()
+      endif()
+    endif()
+    if(_libra_semver_ok)
+      set(_numeric "${_libra_semver_core}")
+      set(_prerelease "${_libra_semver_pre}")
+    endif()
   endif()
 endmacro()
 
-# cmake-format: off
-# ------------------------------------------------------------------------------
-# Internal helper: parse `git describe --tags --long` output into
-# _numeric, _prerelease, _distance, _sha.
-#
-# Handles tags of the form:
-#   v1.2.3-2-gabcdef1           -> 1.2.3   ""      2   abcdef1
-#   v1.2.3-dev.4-2-gabcdef1     -> 1.2.3   dev.4   2   abcdef1
-#   v1.2.3-rc-1-2-gabcdef1      -> 1.2.3   rc-1    2   abcdef1
-#
-# CMake regex has no lazy quantifier, so we cannot express a greedy-minimal
-# prerelease group directly. Instead we peel the anchored `-<distance>-g<sha>`
-# suffix off the END first (that grammar is unambiguous: distance is digits, sha
-# is hex after `-g`), then parse the remaining base with
-# _libra_parse_semver_tag. This keeps a prerelease that itself contains hyphens
-# (e.g. rc-1) intact instead of misattributing it to the suffix.  Sets the four
-# vars in the caller's local scope via macro.
-# ------------------------------------------------------------------------------
-# cmake-format: on
+#[[.rst:
+.. cmake:command:: _libra_parse_git_describe
+
+  Internal helper: parse `git describe --tags --long` output into
+  _numeric, _prerelease, _distance, _sha.
+
+  Handles tags of the form:
+    v1.2.3-2-gabcdef1           -> 1.2.3   ""      2   abcdef1
+    v1.2.3-dev.4-2-gabcdef1     -> 1.2.3   dev.4   2   abcdef1
+    v1.2.3-rc-1-2-gabcdef1      -> 1.2.3   rc-1    2   abcdef1
+
+  CMake regex has no lazy quantifier, so we cannot express a greedy-minimal
+  prerelease group directly. Instead we peel the anchored `-<distance>-g<sha>`
+  suffix off the END first (that grammar is unambiguous: distance is digits, sha
+  is hex after `-g`), then parse the remaining base with
+  _libra_parse_semver_tag. This keeps a prerelease that itself contains hyphens
+  (e.g. rc-1) intact instead of misattributing it to the suffix.  Sets the four
+  vars in the caller's local scope via macro.
+]]
 macro(_libra_parse_git_describe _described)
   set(_distance "")
   set(_sha "")

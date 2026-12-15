@@ -1,7 +1,7 @@
 #
 # Copyright 2026 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 #[[.rst:
 .. cmake:command:: libra_configure_source_file
@@ -26,31 +26,41 @@
 
   **Available Variables for INFILE Template:**
 
-  - ``LIBRA_GIT_REV`` - Git SHA of the current tip. Result of
-    ``git log --pretty=format:%H -n 1``.
+  .. cmake:variable:: LIBRA_GIT_REV
 
-  - ``LIBRA_GIT_DIFF`` - Indicates if the build is "dirty" (contains local
-    changes not in git). Result of ``git diff --quiet --exit-code || echo
-    +``. Will be ``+`` if dirty, empty otherwise.
+     Git SHA of the current tip. Result of ``git log --pretty=format:%H -n 1``.
 
-  - ``LIBRA_GIT_TAG`` - The current git tag for the git rev, if any. Result of
-    ``git describe --exact-match --tags``.
+  .. cmake:variable:: LIBRA_GIT_DIFF
 
-  - ``LIBRA_GIT_BRANCH`` - The current git branch, if any. Result of
-    ``git rev-parse --abbrev-ref HEAD``.
+     Whether the build is "dirty" (has local changes not in git). Result of
+     ``git diff --quiet --exit-code || echo +``: ``+`` if dirty, empty
+     otherwise.
 
-  - ``LIBRA_TARGET_FLAGS_COMPILE`` - The configured compiler flags relevant
-    for building (excludes diagnostic flags like ``-W``).
+  .. cmake:variable:: LIBRA_GIT_TAG
 
-  - ``LIBRA_TARGET_FLAGS_LINK`` - The configured linker flags relevant for
-    building (excludes diagnostic flags like ``-W``). Note that IPO related
-    flags for GCC/clang do *not* appear here, because CMake relies on the
-    compiler driver to inject those into actual compiler commands during the
-    final link if the compiler sees that IPO is active at compile time. This is
-    not true for the Intel compilers.
+     The current git tag for the git rev, if any. Result of
+     ``git describe --exact-match --tags``.
+
+  .. cmake:variable:: LIBRA_GIT_BRANCH
+
+     The current git branch, if any. Result of
+     ``git rev-parse --abbrev-ref HEAD``.
+
+  .. cmake:variable:: LIBRA_TARGET_FLAGS_COMPILE
+
+     The target's compile options and definitions that affect the generated
+     code; warnings and other diagnostics-only options are left out.
+
+  .. cmake:variable:: LIBRA_TARGET_FLAGS_LINK
+
+     The target's link options, likewise. IPO flags for GCC/clang do *not*
+     appear here: CMake relies on the compiler driver to inject them during the
+     final link when IPO was active at compile time. This is not true for the
+     Intel compilers.
 
   You can also use any standard CMake variables (e.g.,
-  ``CMAKE_C_FLAGS_RELEASE``, ``PROJECT_VERSION``, ``CMAKE_BUILD_TYPE``,
+  :cmake:variable:`CMAKE_C_FLAGS_RELEASE <CMAKE_<LANG>_FLAGS_<CONFIG>>`,
+  :cmake:variable:`PROJECT_VERSION`, :cmake:variable:`CMAKE_BUILD_TYPE`,
   etc.).
 
   **Example:**
@@ -106,15 +116,23 @@ function(libra_configure_source_file TARGET INFILE OUTFILE)
   get_property(_dest_files GLOBAL
                PROPERTY _LIBRA_${TARGET}_CONFIGURED_SOURCE_FILES_DEST)
 
-  if(NOT "${INFILE}" IN_LIST _src_files)
-    list(APPEND _src_files "${INFILE}")
-    set_property(GLOBAL PROPERTY _LIBRA_${TARGET}_CONFIGURED_SOURCE_FILES_SRC
-                                 "${_src_files}")
+  # The two lists hold (INFILE, OUTFILE) pairs, index for index. The same
+  # template may go to several outputs; one output can only have one template.
+  list(FIND _dest_files "${OUTFILE}" _idx)
+  if(NOT _idx EQUAL -1)
+    list(GET _src_files ${_idx} _existing_src)
+    if(NOT "${_existing_src}" STREQUAL "${INFILE}")
+      libra_error(
+        "libra_configure_source_file: ${OUTFILE} is already configured from "
+        "${_existing_src}; it can't also come from ${INFILE}")
+    endif()
+    return()
   endif()
 
-  if(NOT "${OUTFILE}" IN_LIST _dest_files)
-    list(APPEND _dest_files "${OUTFILE}")
-    set_property(GLOBAL PROPERTY _LIBRA_${TARGET}_CONFIGURED_SOURCE_FILES_DEST
-                                 "${_dest_files}")
-  endif()
+  list(APPEND _src_files "${INFILE}")
+  list(APPEND _dest_files "${OUTFILE}")
+  set_property(GLOBAL PROPERTY _LIBRA_${TARGET}_CONFIGURED_SOURCE_FILES_SRC
+                               "${_src_files}")
+  set_property(GLOBAL PROPERTY _LIBRA_${TARGET}_CONFIGURED_SOURCE_FILES_DEST
+                               "${_dest_files}")
 endfunction()

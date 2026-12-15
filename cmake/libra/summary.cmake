@@ -3,6 +3,7 @@
 #
 # SPDX-License-Identifier: MIT
 #
+include(libra/summary-impl)
 # ##############################################################################
 # Public API
 # ##############################################################################
@@ -17,6 +18,27 @@ set(_LIBRA_SUMMARY_SEP_WIDTH 80) # inner separator width
 set(_LIBRA_SUMMARY_TARGETS_FILE "${CMAKE_BINARY_DIR}/libra_targets.cmake")
 file(WRITE "${_LIBRA_SUMMARY_TARGETS_FILE}" "set(_LIBRA_SUMMARY_TARGETS)\n")
 
+#[[.rst:
+.. cmake:command:: libra_config_summary_prepare_fields
+
+  Prepare variables for display in the configuration summary. For each
+  variable name in ``FIELDS``, sets ``EMIT_<name>`` in the calling scope to the
+  variable's value, formatted for the summary table:
+
+  - lists are joined with spaces;
+  - all values are padded to the same width (capped at the status column
+    width; longer values are truncated with ``...``);
+  - ``ON``/``YES`` are colored green and ``OFF``/``NO`` red, except for values
+    containing ``NONE``, ``ALL``, ``CONAN`` or a version number, which are left
+    uncolored.
+
+  Call it before :cmake:command:`libra_config_summary_row` for each custom row
+  whose ``STATUS`` is an ``EMIT_`` variable.
+
+  :param FIELDS: List of variable *names* (not values). Pass it quoted, e.g.
+   ``libra_config_summary_prepare_fields("${my_fields}")``. Warns and does
+   nothing if empty.
+]]
 function(libra_config_summary_prepare_fields FIELDS)
   if(NOT FIELDS)
     libra_message(WARNING
@@ -156,7 +178,7 @@ endfunction()
   **Notes:**
 
   - ``LABEL`` should use trailing ``.`` characters to reach the column width
-    (``_LIBRA_SUMMARY_COL_FEATURE`` = 37), matching the style of built-in rows.
+    (37 characters), matching the style of built-in rows.
     Shorter labels are right-padded with spaces automatically; longer labels are
     truncated to fit.
   - ``STATUS`` is the **name** of a variable, not its value — pass
@@ -169,7 +191,7 @@ endfunction()
 
   - :cmake:command:`libra_config_summary`
   - :cmake:command:`libra_config_summary_prepare_fields`
-  - :cmake:command:`libra_help_targets_block`
+  - The ``help-targets`` build target
 ]]
 function(libra_config_summary_row)
   cmake_parse_arguments(
@@ -204,8 +226,8 @@ endfunction()
 
   - ``make help-targets`` — shows all LIBRA make targets with YES/NO
     availability status and the reason each unavailable target is disabled.
-  - ``make help-vars``    — shows all enumerated LIBRA option variables with
-    their valid values.
+  - ``clibra info`` — shows the same targets plus the ``LIBRA_*`` cache
+    variables.
 
   .. note::
      This function only displays the summary once per configure run.
@@ -214,7 +236,7 @@ endfunction()
 
   - :cmake:command:`libra_config_summary_prepare_fields`
   - :cmake:command:`libra_config_summary_row`
-  - :cmake:command:`libra_help_targets_block`
+  - The ``help-targets`` build target
 ]]
 function(libra_config_summary)
   if(_LIBRA_SHOWED_SUMMARY)
@@ -281,7 +303,6 @@ function(libra_config_summary)
       LIBRA_LTO
       LIBRA_OPT_REPORT
       LIBRA_STDLIB
-      LIBRA_FORTIFY
       LIBRA_USE_COMPDB
       LIBRA_CPPCHECK_IGNORES
       LIBRA_CPPCHECK_SUPPRESSIONS
@@ -432,8 +453,6 @@ function(libra_config_summary)
                      EMIT_LIBRA_VALGRIND_COMPAT "[LIBRA_VALGRIND_COMPAT]")
   _libra_summary_row("Stdlib options........................" EMIT_LIBRA_STDLIB
                      "[LIBRA_STDLIB]")
-  _libra_summary_row("Fortify build........................."
-                     EMIT_LIBRA_FORTIFY "[LIBRA_FORTIFY]")
   _libra_summary_row("Enable API doc tools.................." EMIT_LIBRA_DOCS
                      "[LIBRA_DOCS]")
   _libra_summary_row("Enable code analysis/format/fix......."
@@ -520,34 +539,4 @@ function(libra_config_summary)
   set(_LIBRA_SHOWED_SUMMARY
       YES
       PARENT_SCOPE)
-endfunction()
-
-# ##############################################################################
-# Private API
-# ##############################################################################
-function(_libra_summary_row FEATURE_LABEL STATUS_VAR VARIABLE_NAME)
-  # Pad feature label to _LIBRA_SUMMARY_COL_FEATURE
-  set(_feat "${FEATURE_LABEL}")
-  string(LENGTH "${_feat}" _len)
-  math(EXPR _pad "${_LIBRA_SUMMARY_COL_FEATURE} - ${_len}")
-  if(_pad GREATER 0)
-    foreach(_s RANGE ${_pad})
-      string(APPEND _feat " ")
-    endforeach()
-  endif()
-
-  # Status is already padded/colorized via EMIT_ variable
-  set(_stat "${${STATUS_VAR}}")
-
-  # Pad variable name to _LIBRA_SUMMARY_COL_VARIABLE
-  set(_var "${VARIABLE_NAME}")
-  string(LENGTH "${_var}" _vlen)
-  math(EXPR _vpad "${_LIBRA_SUMMARY_COL_VARIABLE} - ${_vlen}")
-  if(_vpad GREATER 0)
-    foreach(_s RANGE ${_vpad})
-      string(APPEND _var " ")
-    endforeach()
-  endif()
-
-  message("${_feat} ${_stat} ${_var}")
 endfunction()

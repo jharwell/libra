@@ -1,0 +1,4 @@
+---
+# clang-format configuration for LIBRA's test-suite: formatting disabled,
+# so format-check-clang passes regardless of how the samples are formatted.
+DisableFormat: true

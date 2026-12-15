@@ -36,10 +36,6 @@ setup() {
     assert_dry_run_contains "--workflow --preset ci" ci
 }
 
-@test "CI: passes --preset to cmake --workflow" {
-    assert_dry_run_contains "--preset ci" ci
-}
-
 @test "CI: does not invoke cmake --build when workflow preset found" {
     run_clibra --dry-run ci
     assert_success
@@ -126,4 +122,25 @@ setup() {
 @test "CI: non-existent preset causes failure" {
     run_clibra ci --preset no_such_preset_xyzzy
     assert_failure
+}
+
+# ==============================================================================
+# Workflow path with configure options
+# ==============================================================================
+
+@test "CI: -D with a workflow preset is applied or rejected, not dropped" {
+    run_clibra --dry-run ci -DLIBRA_TEST_SENTINEL=1
+    if [ "$status" -eq 0 ]; then
+        assert_output --partial "LIBRA_TEST_SENTINEL=1"
+    fi
+}
+
+@test "CI: --reconfigure with a workflow preset is applied or rejected, not dropped" {
+    run_clibra build --preset ci $CLI_CMAKE_DEFINES
+    assert_success
+
+    run_clibra --dry-run ci --reconfigure
+    if [ "$status" -eq 0 ]; then
+        assert_output --regexp "cmake --preset ci|--fresh"
+    fi
 }

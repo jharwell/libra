@@ -109,3 +109,20 @@ setup() {
     run_clibra coverage --preset no_such_preset_xyzzy --html
     assert_failure
 }
+
+# ==============================================================================
+# --html builders
+# ==============================================================================
+
+@test "COVERAGE: --html=lcov targets lcov-report" {
+    assert_dry_run_contains "--target lcov-report" coverage --html=lcov
+}
+
+@test "COVERAGE: --html=llvm targets llvm-report" {
+    assert_dry_run_contains "--target llvm-report" coverage --html=llvm
+}
+
+@test "COVERAGE: --html with an unknown builder is rejected" {
+    run_clibra --dry-run coverage --html=bogus
+    assert_failure
+}

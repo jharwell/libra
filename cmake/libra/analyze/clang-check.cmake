@@ -1,12 +1,12 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 include(libra/utils)
 
-#[[.rst
-.. cmake:command: _libra_register_clang_check
+#[[.rst:
+.. cmake:command:: _libra_register_clang_check
 
   Register clang-check on a target in a specific mode for all configured source
   files.
@@ -38,18 +38,19 @@ function(_libra_register_clang_check ANALYSIS_TARGET TARGET JOB)
   else()
     set(STD_ARGS --extra-arg=-std=gnu${LIBRA_C_STANDARD})
   endif()
+  # The same flags in the form the compiler takes after '--' (fixed DB).
+  string(REPLACE "--extra-arg=" "" _std_compiler_args "${STD_ARGS}")
 
   foreach(file ${ARGN})
     # We create one target per file we want to analyze so that we can do
-    # analysis in parallel if desired. Targets can't have '/' on '.' in their
-    # names, hence the replacements.
-    string(REPLACE "/" "_" file_target "${file}")
-    string(REPLACE "." "_" file_target "${file_target}")
+    # analysis in parallel if desired. See _libra_file_target_name for
+    # how the file becomes part of the target name.
+    _libra_file_target_name("${file}" file_target)
     if(LIBRA_USE_COMPDB)
       add_custom_target(
         ${ANALYSIS_TARGET}-${file_target}
         COMMAND
-          ${clang_check_EXECUTABLE} -analyze ${STD_ARGS}
+          ${clang_check_EXECUTABLE} -analyze ${JOB_ARGS} ${STD_ARGS}
           --extra-arg=-Wno-unknown-warning-option --extra-arg=-Werror
           --extra-arg="-Xanalyzer" --extra-arg="-analyzer-output=text"
           ${EXTRACTED_ARGS} ${file}
@@ -61,8 +62,9 @@ function(_libra_register_clang_check ANALYSIS_TARGET TARGET JOB)
         add_custom_target(
           ${ANALYSIS_TARGET}-${file_target}
           COMMAND
-            ${clang_check_EXECUTABLE} -analyze ${file} -- ${EXTRACTED_ARGS}
-            ${STD_ARGS} -Wno-unknown-warning-option -Werror -Xanalyzer
+            ${clang_check_EXECUTABLE} -analyze ${JOB_ARGS} ${file} --
+            ${EXTRACTED_ARGS} ${_std_compiler_args} -Wno-unknown-warning-option
+            -Werror -Xanalyzer
             -analyzer-output=text
           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
           COMMENT
@@ -72,7 +74,7 @@ function(_libra_register_clang_check ANALYSIS_TARGET TARGET JOB)
         add_custom_target(
           ${ANALYSIS_TARGET}-${file_target}
           COMMAND
-            ${clang_check_EXECUTABLE} -analyze --extra-arg="-Xanalyzer"
+            ${clang_check_EXECUTABLE} -analyze ${JOB_ARGS} --extra-arg="-Xanalyzer"
             --extra-arg="-analyzer-output=text" ${EXTRACTED_ARGS} ${STD_ARGS}
             --extra-arg=-Wno-unknown-warning-option --extra-arg=-Werror ${file}
           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
@@ -86,8 +88,8 @@ function(_libra_register_clang_check ANALYSIS_TARGET TARGET JOB)
 
 endfunction()
 
-#[[.rst
-.. cmake:command: _libra_register_checker_clang_check
+#[[.rst:
+.. cmake:command:: _libra_register_checker_clang_check
 
   Calls :cmake:command:`_libra_register_clang_check` in CHECK mode: analyze
   only.
@@ -110,8 +112,8 @@ function(_libra_register_checker_clang_check TARGET)
 
 endfunction()
 
-#[[.rst
-.. cmake:command: _libra_register_fixer_clang_check
+#[[.rst:
+.. cmake:command:: _libra_register_fixer_clang_check
 
   Calls :cmake:command:`_libra_register_clang_check` in FIX mode: analyze
   and fix everything.

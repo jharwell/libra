@@ -1,7 +1,7 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 include(libra/analyze/cppcheck)
 include(libra/analyze/clang-tidy)
@@ -37,7 +37,7 @@ function(
   HEADERS
   STUBS)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
-  if("${SRCS}" STREQUAL "")
+  if("${SRCS}" STREQUAL "" AND "${STUBS}" STREQUAL "")
     libra_error("No source files passed--misconfiguration?")
   endif()
 
@@ -94,9 +94,6 @@ endfunction()
 ]]
 function(_libra_register_code_fixers TARGET SRCS)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
-  if("${SRCS}" STREQUAL "")
-    libra_error("No source files passed--misconfiguration?")
-  endif()
 
   add_custom_target(fix)
 
@@ -109,211 +106,159 @@ function(_libra_register_code_fixers TARGET SRCS)
 endfunction()
 
 #[[.rst:
-.. cmake:command:: _libra_header_needs_stub
+.. cmake:command:: _libra_project_include_dirs
 
-  Determine if a header file in the project needs a stub created for it so that
-  analysis works reliably with a compilation database. A header needs a stub if
-  it isn't included in any source file in the project.
+  Collect the include directories of the top-level project's registered targets
+  (public ones from :cmake:prop_tgt:`INTERFACE_INCLUDE_DIRECTORIES`, plus the private
+  :cmake:prop_tgt:`INCLUDE_DIRECTORIES` of executables), normalized with
+  :cmake:command:`_libra_normalize_includes`.
 
-  This is done by checking through every source file to see if a given header
-  appears in it relative to a given interface include directory.
-
-  :param HEADER: The header to check the status of.
-
-  :param PARENT: The parent interface include directory to check against.
-
-  :param RET: Name of variable in parent scope to set with yes/no.
+  :param RET: Name of the variable in the caller's scope to set.
 ]]
-function(_libra_header_needs_stub HEADER PARENT_DIR RET)
-
-  set(NEEDS_STUB YES)
-  file(RELATIVE_PATH REL_HEADER "${PARENT_DIR}" "${HEADER}")
-  foreach(SRC IN LISTS ${PROJECT_NAME}_C_SRC ${PROJECT_NAME}_CXX_SRC)
-    file(READ "${SRC}" SRC_CONTENTS)
-    if("${SRC_CONTENTS}" MATCHES "${REL_HEADER}")
-      set(NEEDS_STUB NO)
-      break()
+function(_libra_project_include_dirs RET)
+  set(_dirs)
+  foreach(_t ${_LIBRA_TARGETS})
+    if(NOT TARGET ${_t} OR NOT "${_LIBRA_TARGET_OWNER_${_t}}" STREQUAL
+                           "${PROJECT_NAME}")
+      continue()
+    endif()
+    get_target_property(_type ${_t} TYPE)
+    get_target_property(_iface ${_t} INTERFACE_INCLUDE_DIRECTORIES)
+    if(_iface)
+      list(APPEND _dirs ${_iface})
+    endif()
+    if(_type STREQUAL "EXECUTABLE")
+      get_target_property(_priv ${_t} INCLUDE_DIRECTORIES)
+      if(_priv)
+        list(APPEND _dirs ${_priv})
+      endif()
     endif()
   endforeach()
-
+  _libra_normalize_includes("${_dirs}" _normalized)
   set(${RET}
-      ${NEEDS_STUB}
+      ${_normalized}
       PARENT_SCOPE)
 endfunction()
 
 #[[.rst:
-.. cmake:command:: _libra_prune_stale_stubs
+.. cmake:command:: _libra_header_stubs
 
-  Remove stub files from STUB_DIR that no longer correspond to any
-  header in the current project.
+  Generate stub translation units for public headers that no source file
+  includes, and delete stale stubs from earlier configures.
 
-  Called before _libra_generate_header_stubs so that stubs for removed or
-  renamed headers don't accumulate across reconfigures. Relies on the same
-  naming convention used by _libra_generate_header_stubs to reconstruct the
-  expected stub filename from each header path.
+  A header needs a stub if no ``.c``/``.cpp`` file of the project includes it.
+  Each header is considered under the include directory it lives in, and is
+  "included" if some source has an ``#include`` whose path equals the header's
+  path relative to that directory, or ends with ``/`` plus it. Paths are
+  compared as strings, so headers under directories like ``c++/`` work. Each
+  source file is read once.
 
-  This approach was chosen over nuking the stub directory on every configure for
-  a few reasons:
+  Each stub contains a single ``#include`` of its header, written as consumers
+  would write it, so missing self-containment or include-order bugs show up as
+  real errors. Stubs are only rewritten when the header is newer, to avoid
+  spurious rebuilds. The stub extension follows
+  :cmake:variable:`LIBRA_ANALYSIS_LANGUAGE`.
 
-  - The unconditional delete violates incremental build principles. CMake's
-    configure step is supposed to be idempotent and cheap for unchanged
-    inputs. Unconditionally deleting and regenerating all stubs means every
-    cmake configure run with LIBRA_ANALYSIS=YES invalidates all stub object
-    files, forcing a full stub recompile before any analysis can run — even if
-    zero headers changed. For a project with hundreds of public headers this
-    becomes a meaningful tax on every analysis run.
+  This replaces deleting the stub directory on every configure, which would
+  invalidate every stub object and force a full recompile before each analysis
+  run; a ``--fresh`` configure cleans up naturally.
 
-  - The IS_NEWER_THAN mechanism already exists for a reason: to avoid
-    unnecessary regeneration. The unconditional delete defeats it entirely,
-    making it dead code in practice.
+  :param INCLUDE_DIRS: Public include directories (from
+   :cmake:command:`_libra_project_include_dirs`).
 
-  - This approach composes better with --fresh. A --fresh configure already
-    wipes the binary directory entirely, so stale stubs are cleaned up
-    naturally. The unconditional delete is redundant in the --fresh case and
-    harmful in the incremental case.
+  :param STUB_DIR: Directory the stubs are written to.
 
-  :param TARGET: The CMake target whose public headers define the expected stub
-   set.
-
-  :param STUB_DIR: Directory containing existing stubs to prune.
+  :param STUBS_VAR: Name of the variable in the caller's scope that receives the
+   list of stub files.
 ]]
-function(_libra_prune_stale_stubs TARGET STUB_DIR)
+function(_libra_header_stubs INCLUDE_DIRS STUB_DIR STUBS_VAR)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
-  libra_message(DEBUG "Pruning stale stubs")
-
-  get_target_property(IFACE_INCLUDES ${TARGET} INTERFACE_INCLUDE_DIRECTORIES)
-  if(NOT IFACE_INCLUDES)
-    return()
-  endif()
-
-  if(NOT LIBRA_ANALYSIS_LANGUAGE)
-    set(LIBRA_ANALYSIS_LANGUAGE ${LIBRA_ANALYSIS_LANGUAGE_DEFAULT})
-  endif()
-  if("${LIBRA_ANALYSIS_LANGUAGE}" STREQUAL "CXX")
-    set(_STUB_EXT "cpp")
-  elseif("${LIBRA_ANALYSIS_LANGUAGE}" STREQUAL "C")
+  if("${LIBRA_ANALYSIS_LANGUAGE}" STREQUAL "C")
     set(_STUB_EXT "c")
   else()
-    return()
+    set(_STUB_EXT "cpp")
   endif()
 
-  # Duplicates in this list can result in multiple analysis target definitions.
-  _libra_normalize_includes("${IFACE_INCLUDES}" NORMALIZED_INCLUDES)
-
-  # Build the set of expected stub filenames -- one per header that has no
-  # .c/.cpp coverage (matching the logic in _libra_generate_header_stubs)
-  set(EXPECTED_STUBS "")
-  foreach(INCLUDE_DIR IN LISTS NORMALIZED_INCLUDES)
-    foreach(HEADER IN LISTS ${PROJECT_NAME}_C_HEADERS
-                            ${PROJECT_NAME}_CXX_HEADERS)
-      libra_message(DEBUG "Checking ${INCLUDE_DIR} + ${HEADER} for staleness")
-      _libra_header_needs_stub(${HEADER} ${INCLUDE_DIR} NEEDS_STUB)
-      if(NEEDS_STUB)
-        file(RELATIVE_PATH REL_HEADER "${INCLUDE_DIR}" "${HEADER}")
-        string(REPLACE "/" "__" STUB_NAME "${REL_HEADER}")
-        string(REPLACE "." "_" STUB_NAME "${STUB_NAME}")
-        list(APPEND EXPECTED_STUBS "${STUB_DIR}/${STUB_NAME}.${_STUB_EXT}")
-        libra_message(DEBUG "${HEADER} still needs stub")
+  # Every #include path written in the project's sources, read once.
+  set(_included)
+  foreach(_src IN LISTS ${PROJECT_NAME}_C_SRC ${PROJECT_NAME}_CXX_SRC)
+    file(STRINGS "${_src}" _lines REGEX "^[ \t]*#[ \t]*include")
+    foreach(_line IN LISTS _lines)
+      if(_line MATCHES "#[ \t]*include[ \t]*[<\"]([^>\"]+)[>\"]")
+        list(APPEND _included "${CMAKE_MATCH_1}")
       endif()
     endforeach()
   endforeach()
+  list(REMOVE_DUPLICATES _included)
 
-  # Remove any stubs on disk not in the expected set
-  file(GLOB EXISTING_STUBS "${STUB_DIR}/*.c" "${STUB_DIR}/*.cpp")
-  foreach(EXISTING IN LISTS EXISTING_STUBS)
-    if(NOT "${EXISTING}" IN_LIST EXPECTED_STUBS)
-      libra_message(STATUS "Removing stale stub: ${EXISTING}")
-      file(REMOVE "${EXISTING}")
+  set(_stubs)
+  set(_skipped 0)
+  foreach(_header IN LISTS ${PROJECT_NAME}_C_HEADERS ${PROJECT_NAME}_CXX_HEADERS)
+    # The include directory the header lives in, if any.
+    set(_rel "")
+    foreach(_dir IN LISTS INCLUDE_DIRS)
+      string(LENGTH "${_dir}/" _dlen)
+      string(SUBSTRING "${_header}" 0 ${_dlen} _prefix)
+      if(_prefix STREQUAL "${_dir}/")
+        file(RELATIVE_PATH _rel "${_dir}" "${_header}")
+        break()
+      endif()
+    endforeach()
+    if(_rel STREQUAL "")
+      continue()
+    endif()
+
+    set(_covered NO)
+    foreach(_inc IN LISTS _included)
+      if(_inc STREQUAL _rel)
+        set(_covered YES)
+        break()
+      endif()
+      string(LENGTH "/${_rel}" _rlen)
+      string(LENGTH "${_inc}" _ilen)
+      if(_ilen GREATER _rlen)
+        math(EXPR _start "${_ilen} - ${_rlen}")
+        string(SUBSTRING "${_inc}" ${_start} -1 _tail)
+        if(_tail STREQUAL "/${_rel}")
+          set(_covered YES)
+          break()
+        endif()
+      endif()
+    endforeach()
+    if(_covered)
+      math(EXPR _skipped "${_skipped} + 1")
+      continue()
+    endif()
+
+    string(REPLACE "/" "__" _name "${_rel}")
+    string(REPLACE "." "_" _name "${_name}")
+    set(_stub "${STUB_DIR}/${_name}.${_STUB_EXT}")
+    if(NOT EXISTS "${_stub}" OR "${_header}" IS_NEWER_THAN "${_stub}")
+      libra_message(STATUS "Generated header stub for <${_rel}>")
+      file(WRITE "${_stub}" "/* Auto-generated by libra -- DO NOT EDIT */\n"
+                            "#include <${_rel}>\n")
+    endif()
+    list(APPEND _stubs "${_stub}")
+  endforeach()
+  list(REMOVE_DUPLICATES _stubs)
+
+  # Remove stubs for headers that are gone or now included somewhere.
+  file(GLOB _existing "${STUB_DIR}/*.c" "${STUB_DIR}/*.cpp")
+  foreach(_e IN LISTS _existing)
+    if(NOT "${_e}" IN_LIST _stubs)
+      libra_message(STATUS "Removing stale stub: ${_e}")
+      file(REMOVE "${_e}")
     endif()
   endforeach()
-  list(POP_BACK CMAKE_MESSAGE_INDENT)
-endfunction()
 
-#[[.rst:
-.. cmake:command:: _libra_generate_header_stubs
-
-  Generate stub .cpp files for standalone header analysis.
-
-  Each stub contains a single #include of its corresponding header, expressed
-  as a path relative to the include directory it was found under. This ensures
-  the header is analyzed with the same include path form as real consumers
-  would use, and that any missing self-containment or include-order bugs are
-  caught as real errors rather than papered over.
-
-  Stubs are written to STUB_DIR and only regenerated if the header is newer
-  than the existing stub, avoiding spurious rebuilds.
-
-  Only headers under the target's INTERFACE_INCLUDE_DIRECTORIES are stubbed,
-  which is correct: those are the headers that form the public API and must
-  be self-contained. Private/internal headers that are not exposed via
-  INTERFACE_INCLUDE_DIRECTORIES are intentionally excluded.
-
-  :param TARGET: The CMake target whose public headers are stubbed.
-
-  :param STUB_DIR: Directory under which stub .cpp files are written. Typically
-   ${CMAKE_BINARY_DIR}/libra_header_stubs.
-
-  :param STUBS_VAR: Name of the variable in caller's scope that receives the
-   list of generated stub file paths.
-]]
-function(_libra_generate_header_stubs TARGET STUB_DIR STUBS_VAR)
-  list(APPEND CMAKE_MESSAGE_INDENT " ")
-  get_target_property(IFACE_INCLUDES ${TARGET} INTERFACE_INCLUDE_DIRECTORIES)
-  if(NOT IFACE_INCLUDES)
-    return()
-  endif()
-
-  if(NOT LIBRA_ANALYSIS_LANGUAGE)
-    set(LIBRA_ANALYSIS_LANGUAGE ${LIBRA_ANALYSIS_LANGUAGE_DEFAULT})
-  endif()
-
-  if("${LIBRA_ANALYSIS_LANGUAGE}" STREQUAL "CXX")
-    set(_STUB_EXT "cpp")
-  elseif("${LIBRA_ANALYSIS_LANGUAGE}" STREQUAL "C")
-    set(_STUB_EXT "c")
-  endif()
-
-  set(STUBS "")
-  set(skipped_count 0)
-  set(stub_count 0)
-
-  # Duplicates in this list can result in multiple analysis target definitions.
-  _libra_normalize_includes("${IFACE_INCLUDES}" NORMALIZED_INCLUDES)
-
-  foreach(INCLUDE_DIR IN LISTS NORMALIZED_INCLUDES)
-    foreach(HEADER IN LISTS ${PROJECT_NAME}_C_HEADERS
-                            ${PROJECT_NAME}_CXX_HEADERS)
-      _libra_header_needs_stub(${HEADER} ${INCLUDE_DIR} NEEDS_STUB)
-      if(NOT NEEDS_STUB)
-        math(EXPR skipped_count "${skipped_count} + 1")
-        continue()
-      endif()
-
-      file(RELATIVE_PATH REL_HEADER "${INCLUDE_DIR}" "${HEADER}")
-      string(REPLACE "/" "__" STUB_NAME "${REL_HEADER}")
-      string(REPLACE "." "_" STUB_NAME "${STUB_NAME}")
-      set(STUB_FILE "${STUB_DIR}/${STUB_NAME}.${_STUB_EXT}")
-
-      if(NOT EXISTS "${STUB_FILE}" OR "${HEADER}" IS_NEWER_THAN "${STUB_FILE}")
-        libra_message(STATUS "Generated header stub for <${REL_HEADER}>")
-
-        file(WRITE "${STUB_FILE}"
-             "/* Auto-generated by libra -- DO NOT EDIT */\n"
-             "#include <${REL_HEADER}>\n")
-      endif()
-      math(EXPR stub_count "${stub_count} + 1")
-      list(APPEND STUBS "${STUB_FILE}")
-    endforeach()
-  endforeach()
-
+  list(LENGTH _stubs _count)
   libra_message(
     STATUS
-    "Header stubs: ${stub_count} generated, ${skipped_count} skipped (covered by .${_STUB_EXT} TUs)"
+    "Header stubs: ${_count} generated, ${_skipped} skipped (covered by .${_STUB_EXT} TUs)"
   )
-
   set(${STUBS_VAR}
-      ${STUBS}
+      ${_stubs}
       PARENT_SCOPE)
   list(POP_BACK CMAKE_MESSAGE_INDENT)
 endfunction()
@@ -364,17 +309,16 @@ function(_libra_find_code_analyzers)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
   # clang-tidy
+  # The unversioned name first: it's normally the newest. Versioned
+  # names are fallbacks for installs that only provide those.
   find_program(
     clang_tidy_EXECUTABLE
-    NAMES clang-tidy-21
+    NAMES clang-tidy
+          clang-tidy-21
           clang-tidy-20
           clang-tidy-19
           clang-tidy-18
           clang-tidy-17
-          clang-tidy-16
-          clang-tidy-15
-          clang-tidy-14
-          clang-tidy
     PATHS "${clang_tidy_DIR}")
   if(NOT clang_tidy_EXECUTABLE)
     libra_message(STATUS "clang-tidy [disabled=notfound]")
@@ -391,17 +335,16 @@ function(_libra_find_code_analyzers)
   endif()
 
   # clang-check
+  # The unversioned name first: it's normally the newest. Versioned
+  # names are fallbacks for installs that only provide those.
   find_program(
     clang_check_EXECUTABLE
-    NAMES clang-check-21
+    NAMES clang-check
+          clang-check-21
           clang-check-20
           clang-check-19
           clang-check-18
           clang-check-17
-          clang-check-16
-          clang-check-15
-          clang-check-14
-          clang-check
     PATHS "${clang_check_DIR}")
 
   if(NOT clang_check_EXECUTABLE)
@@ -426,77 +369,83 @@ function(_libra_find_apidoc_analyzers)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
   # clang
+  # The unversioned name first: it's normally the newest. Versioned
+  # names are fallbacks for installs that only provide those.
   find_program(
     clang_EXECUTABLE
-    NAMES clang-20
+    NAMES clang
+          clang-21
+          clang-20
           clang-19
           clang-18
           clang-17
-          clang-16
-          clang-15
-          clang-14
-          clang
     PATHS "${clang_DIR}")
 
   if(NOT clang_EXECUTABLE)
     libra_message(STATUS "clang [disabled=notfound]")
   endif()
 
-  find_program(doxygen PATHS "${doxygen_DIR}")
-
   list(POP_BACK CMAKE_MESSAGE_INDENT)
 endfunction()
 
 if(LIBRA_ANALYSIS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  # Default here, at directory scope, so both the checker and the fixer
+  # registration see it.
+  if(NOT LIBRA_CLANG_TIDY_CATEGORIES)
+    set(LIBRA_CLANG_TIDY_CATEGORIES ${LIBRA_CLANG_TIDY_CATEGORIES_DEFAULT})
+  endif()
+
   _libra_calculate_srcs("STATIC_ANALYSIS" ${PROJECT_NAME}_ANALYSIS_SRC
                         ${PROJECT_NAME}_ANALYSIS_HEADERS)
 
   # Should not be needed, but just for safety
   if("${LIBRA_DRIVER}" MATCHES "CONAN")
-    list(
-      FILTER
-      ${PROJECT_NAME}_ANALYSIS_SRC
-      EXCLUDE
-      REGEX
-      "\.conan2")
-    list(
-      FILTER
-      ${PROJECT_NAME}_ANALYSIS_HEADERS
-      EXCLUDE
-      REGEX
-      "\.conan2")
+    list(FILTER ${PROJECT_NAME}_ANALYSIS_SRC EXCLUDE REGEX "\\.conan2")
+    list(FILTER ${PROJECT_NAME}_ANALYSIS_HEADERS EXCLUDE REGEX "\\.conan2")
   endif()
 
   set(STUB_DIR "${CMAKE_BINARY_DIR}/libra_header_stubs")
   file(MAKE_DIRECTORY "${STUB_DIR}")
-  _libra_prune_stale_stubs(${PROJECT_NAME} "${STUB_DIR}")
-  _libra_generate_header_stubs(${PROJECT_NAME} "${STUB_DIR}"
-                               ${PROJECT_NAME}_ANALYSIS_STUBS)
+  _libra_project_include_dirs(_libra_analysis_incdirs)
+  _libra_header_stubs("${_libra_analysis_incdirs}" "${STUB_DIR}"
+                      ${PROJECT_NAME}_ANALYSIS_STUBS)
 
   if(${PROJECT_NAME}_ANALYSIS_STUBS)
-    # Now stubs get compdb entries and --header-filter picks up their headers
-    libra_add_library(_${PROJECT_NAME}_analysis_stubs OBJECT EXCLUDE_FROM_ALL
-                      ${${PROJECT_NAME}_ANALYSIS_STUBS})
+    # Stubs get compdb entries and --header-filter picks up their headers. A
+    # plain add_library: the stubs aren't a LIBRA target, so they don't join
+    # the registry or get SOVERSION/visibility/export handling.
+    add_library(_${PROJECT_NAME}_analysis_stubs OBJECT EXCLUDE_FROM_ALL
+                ${${PROJECT_NAME}_ANALYSIS_STUBS})
+    _libra_configure_standard(_${PROJECT_NAME}_analysis_stubs)
     target_link_libraries(_${PROJECT_NAME}_analysis_stubs
-                          PRIVATE ${PROJECT_NAME})
-
+                          PRIVATE ${_LIBRA_MAIN_USAGE})
   endif()
   list(LENGTH ${PROJECT_NAME}_ANALYSIS_STUBS STUBS_LEN)
   list(LENGTH ${PROJECT_NAME}_ANALYSIS_SRC SRC_LEN)
-  libra_message(STATUS "Registering ${STUBS_LEN}+${SRC_LEN} stubs+source files")
 
-  # Find tools
-  _libra_find_code_analyzers()
+  if(STUBS_LEN EQUAL 0 AND SRC_LEN EQUAL 0)
+    libra_message(
+      WARNING
+      "LIBRA_ANALYSIS: no ${LIBRA_ANALYSIS_LANGUAGE} sources or public headers "
+      "to analyze; no analysis targets created")
+  else()
+    libra_message(STATUS
+                  "Registering ${STUBS_LEN}+${SRC_LEN} stubs+source files")
 
-  # Configure checking tools
-  libra_message(STATUS "Enabling analysis tools: checkers")
-  _libra_register_code_checkers(
-    ${PROJECT_NAME} "${${PROJECT_NAME}_ANALYSIS_SRC}"
-    "${${PROJECT_NAME}_ANALYSIS_HEADERS}" "${${PROJECT_NAME}_ANALYSIS_STUBS}")
+    # Find tools
+    _libra_find_code_analyzers()
 
-  # Configure fixing tools
-  libra_message(STATUS "Enabling analysis tools: fixers")
-  _libra_register_code_fixers(${PROJECT_NAME} "${${PROJECT_NAME}_ANALYSIS_SRC}")
-  _libra_register_custom_target(analyze LIBRA_ANALYSIS NONE)
-  _libra_register_custom_target(fix LIBRA_ANALYSIS NONE)
+    # Configure checking tools
+    libra_message(STATUS "Enabling analysis tools: checkers")
+    _libra_register_code_checkers(
+      ${_LIBRA_MAIN_USAGE} "${${PROJECT_NAME}_ANALYSIS_SRC}"
+      "${${PROJECT_NAME}_ANALYSIS_HEADERS}" "${${PROJECT_NAME}_ANALYSIS_STUBS}")
+
+    # Configure fixing tools
+    libra_message(STATUS "Enabling analysis tools: fixers")
+    _libra_register_code_fixers(${_LIBRA_MAIN_USAGE}
+                                "${${PROJECT_NAME}_ANALYSIS_SRC}")
+    _libra_register_custom_target(analyze LIBRA_ANALYSIS NONE)
+    _libra_register_custom_target(fix LIBRA_ANALYSIS NONE)
+  endif()
 endif()

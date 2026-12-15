@@ -21,13 +21,21 @@ import os
 import sys
 import subprocess
 import datetime
-import requests
 import pathlib
 import re
-
+import certifi
+import ssl
 from sphinx.builders.html import StandaloneHTMLBuilder
 
 StandaloneHTMLBuilder.dark_highlighter = None
+
+# 2025-11-21 [JRH]: Not needed on debian, but on fedora you need to set this
+# when running under uv because it isn't found otherwise
+os.environ["SSL_CERT_FILE"] = certifi.where()
+os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
+
+ssl_context = ssl.create_default_context(cafile=certifi.where())
+ssl._create_default_https_context = lambda: ssl_context
 
 # -- Path setup --------------------------------------------------------------
 
@@ -36,12 +44,10 @@ StandaloneHTMLBuilder.dark_highlighter = None
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 #
 sys.path.insert(0, os.path.abspath(".."))
-sys.path.insert(0, os.path.abspath("_ext"))
 
 # -- Project information -----------------------------------------------------
-today = datetime.date.today()
 project = "LIBRA"
-copyright = f"{today.year}, John Harwell"
+copyright = f"{datetime.date.today().year}, John Harwell"
 author = "John Harwell"
 
 repo_root = pathlib.Path(__file__).parent.parent
@@ -77,7 +83,6 @@ extensions = [
     "sphinxcontrib.moderncmakedomain",
     "pydata_sphinx_theme",
     "sphinx_design",
-    "sphinxcontrib.plantuml",
     "myst_parser",
 ]
 
@@ -97,7 +102,7 @@ master_doc = "index"
 #
 # This is also used if you do content translation via gettext catalogs.
 # Usually you set "language" from the command line for these cases.
-language = None
+language = "en"
 
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
@@ -114,6 +119,23 @@ todo_include_todos = True
 
 cmake_doc_dirs = ["../cmake"]
 
+# Links to CMake's own variables and commands (PROJECT_VERSION, add_library,
+# ...). CMake's docs use the same cmake domain as sphinxcontrib-moderncmakedomain.
+# For offline builds, LIBRA_DOCS_CMAKE_INVENTORY can name a local copy of
+# CMake's objects.inv.
+intersphinx_mapping = {
+    "cmake": (
+        "https://cmake.org/cmake/help/latest",
+        os.environ.get("LIBRA_DOCS_CMAKE_INVENTORY"),
+    ),
+}
+intersphinx_timeout = 10
+
+# The version LIBRA's install snippets pin, e.g. in CPM/Conan examples.
+rst_prolog = f"""
+.. |libra_version| replace:: {version}
+"""
+
 SUBCOMMANDS = [
     "build",
     "test",
@@ -127,6 +149,8 @@ SUBCOMMANDS = [
     "format",
     "init",
     "install",
+    "package",
+    "abi",
     "preset",
     "version",
 ]
@@ -309,8 +333,47 @@ def _generate_cli_reference(app):
         (out_dir / f"{sub}.md").write_text(cleaned)
 
 
+def _resolve_cmake_intersphinx(app, env, node, contnode):
+    """Resolve :cmake:variable:/:cmake:command: refs against CMake's docs.
+
+    The cmake domain stores objects in objects.inv as "<type>:<name>" (e.g.
+    "variable:PROJECT_VERSION"), but intersphinx looks up the bare name, so
+    references to CMake's own variables and commands never resolve. Retry with
+    the prefix. "cmd(ARG)" falls back to "cmd", as the domain does locally.
+    """
+    if node.get("refdomain") != "cmake" or node.get("refexplicit") is None:
+        return None
+    from sphinx.ext import intersphinx
+
+    typ = node["reftype"]
+    target = node["reftarget"]
+    if typ == "command":
+        target = target.split("(")[0]
+    retry = node.deepcopy()
+    retry["reftarget"] = f"{typ}:{target}"
+    found = intersphinx.missing_reference(app, env, retry, contnode)
+    if found is not None or typ != "variable":
+        return found
+
+    # Some CMake variables are described in their module's text rather than
+    # as objects of their own; link those to the module.
+    for prefix, module in _CMAKE_MODULE_VARIABLES:
+        if target.startswith(prefix):
+            retry["reftype"] = "module"
+            retry["reftarget"] = f"module:{module}"
+            return intersphinx.missing_reference(app, env, retry, contnode)
+    return None
+
+
+_CMAKE_MODULE_VARIABLES = [
+    ("CMAKE_INSTALL_", "GNUInstallDirs"),
+    ("CPACK_PACKAGE_CONTACT", "CPack"),
+]
+
+
 def setup(app):
     app.connect("builder-inited", _generate_cli_reference)
+    app.connect("missing-reference", _resolve_cmake_intersphinx)
 
 
 # -- Options for HTML output ----------------------------------------------
@@ -320,14 +383,6 @@ def setup(app):
 #
 html_theme = "pydata_sphinx_theme"
 
-plantuml = "java -jar /tmp/plantuml.jar"
-plantuml_url = "https://downloads.sourceforge.net/project/plantuml/plantuml.jar"
-
-if not os.path.exists("/tmp/plantuml.jar"):
-    print("DOCS: Downloading latest plantuml...")
-    response = requests.get(plantuml_url)
-    with open("/tmp/plantuml.jar", "wb") as file:
-        file.write(response.content)
 
 # Theme options are theme-specific and customize the look and feel of a theme
 # further.  For a list of options available for each theme, see the

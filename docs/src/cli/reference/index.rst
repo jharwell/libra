@@ -21,7 +21,10 @@ clibra Subcommand Reference
    format
    clean
    install
+   package
+   abi
    info
    doctor
    init
    preset
+   version

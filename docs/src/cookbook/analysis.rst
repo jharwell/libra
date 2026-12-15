@@ -162,7 +162,7 @@ which are active in your build.
 Because LIBRA's per-category targets use ``-*`` to disable all
 checks before enabling the category, suppressions in ``.clang-tidy``
 have no effect on per-category targets. To disable specific checks
-across all targets, use ``LIBRA_CLANG_TIDY_CHECKS_CONFIG`` in
+across all targets, use :cmake:variable:`LIBRA_CLANG_TIDY_CHECKS_CONFIG` in
 ``project-local.cmake``:
 
 .. code-block:: cmake

@@ -1,7 +1,7 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 # ##############################################################################
 # Modules
@@ -156,64 +156,6 @@ else()
 endif()
 
 # ##############################################################################
-# Fortifying Options
-# ##############################################################################
-#[[.rst:
-.. cmake:variable:: LIBRA_FORTIFY_GNU
-
-If STACK: ``-fstack-protector``.
-
-If SOURCE: ``-D_FORTIFY_SOURCE=2``.
-
-If FORMAT: ``-Wformat-security -Werror=format=2``.
-]]
-set(_LIBRA_FORTIFY_OPTIONS)
-set(_LIBRA_FORTIFY_MATCH NO)
-
-set(LIBRA_FORTIFY_DEFAULT "NONE")
-
-if(NOT LIBRA_FORTIFY MATCHES "NONE")
-  set(LIBRA_LTO ON)
-endif()
-
-# -fstack-protector-{strong,all} are also options which could be swapped
-# in/added eventually.
-set(_LIBRA_FORTIFY_STACK -fstack-protector)
-set(_LIBRA_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2)
-set(_LIBRA_FORTIFY_FORMAT -Wformat-security -Werror=format=2)
-
-if("${LIBRA_FORTIFY}" MATCHES "STACK")
-  set(_LIBRA_FORTIFY_MATCH YES)
-  list(APPEND _LIBRA_FORTIFY_OPTIONS ${_LIBRA_FORTIFY_STACK})
-endif()
-
-if("${LIBRA_FORTIFY}" MATCHES "SOURCE")
-  set(_LIBRA_FORTIFY_MATCH YES)
-  list(APPEND _LIBRA_FORTIFY_OPTIONS ${_LIBRA_FORTIFY_SOURCE})
-endif()
-
-if("${LIBRA_FORTIFY}" MATCHES "FORMAT")
-  set(_LIBRA_FORTIFY_MATCH YES)
-  list(APPEND _LIBRA_FORTIFY_OPTIONS ${_LIBRA_FORTIFY_FORMAT})
-endif()
-
-if("${LIBRA_FORTIFY}" MATCHES "ALL")
-  set(_LIBRA_FORTIFY_MATCH YES)
-  list(
-    APPEND
-    _LIBRA_FORTIFY_OPTIONS
-    ${_LIBRA_FORTIFY_STACK}
-    ${_LIBRA_FORTIFY_SOURCE}
-    ${_LIBRA_FORTIFY_FORMAT})
-endif()
-if(NOT _LIBRA_FORTIFY_MATCH AND NOT "${LIBRA_FORTIFY}" STREQUAL "NONE")
-  libra_message(
-    WARNING
-    "Bad LIBRA_FORTIFY setting ${LIBRA_FORTIFY}: Must be subset of {STACK,SOURCE,FORMAT,ALL} or set to NONE for gcc"
-  )
-endif()
-
-# ##############################################################################
 # Optimization Options
 # ##############################################################################
 #[[.rst:
@@ -278,7 +220,7 @@ endif()
 If enabled: ``-fno-rtti``. C++ only.
 ]]
 if(LIBRA_NO_RTTI)
-  list(APPEND _LIBRA_OPT_COMPILE_OPTIONS -fno-rtti)
+  list(APPEND _LIBRA_CXX_ONLY_COMPILE_OPTIONS -fno-rtti)
 endif()
 
 #[[.rst:
@@ -290,19 +232,21 @@ if(LIBRA_OPT_FAST_MATH)
   list(APPEND _LIBRA_OPT_COMPILE_OPTIONS -ffast-math)
 endif()
 
-if("${CMAKE_BUILD_TYPE}" STREQUAL "Release" OR "${CMAKE_BUILD_TYPE}" STREQUAL
-                                               "RelWithDebInfo")
-
-  # Without turning off these warnings we get a bunch of spurious warnings about
-  # the attributes, even though they are already present.
-  list(
-    APPEND
-    _LIBRA_OPT_COMPILE_OPTIONS
-    -Wno-suggest-attribute=pure
-    -Wno-suggest-attribute=const
-    -Wno-suggest-attribute=cold)
-
-endif()
+# In optimized builds GCC suggests attributes that are already present. Turn
+# those warnings off there. This must come after the -Wsuggest-attribute=*
+# options on the command line, so it goes at the end of the diagnostic lists,
+# and is keyed on the configuration (not CMAKE_BUILD_TYPE) so that
+# multi-config generators get it too. It is only added if the diagnostic was
+# enabled in the first place.
+foreach(_lang C CXX)
+  foreach(_attr pure const cold)
+    if("-Wsuggest-attribute=${_attr}" IN_LIST _LIBRA_${_lang}_DIAG_OPTIONS)
+      list(
+        APPEND _LIBRA_${_lang}_DIAG_OPTIONS
+        "$<$<CONFIG:Release,RelWithDebInfo>:-Wno-suggest-attribute=${_attr}>")
+    endif()
+  endforeach()
+endforeach()
 
 # ##############################################################################
 # Sanitizer Options
@@ -358,9 +302,9 @@ If TSAN is enabled::
 
 ]]
 
-set(MSAN_OPTIONS -fno-omit-frame-pointer -fno-optimize-sibling-calls
+set(_LIBRA_MSAN_FLAGS -fno-omit-frame-pointer -fno-optimize-sibling-calls
                  -fsanitize=leak -fsanitize-recover=all)
-set(ASAN_OPTIONS
+set(_LIBRA_ASAN_FLAGS
     -fno-omit-frame-pointer
     -fno-optimize-sibling-calls
     -fsanitize=address
@@ -368,9 +312,9 @@ set(ASAN_OPTIONS
     -fsanitize=pointer-compare
     -fsanitize=pointer-subtract
     -fsanitize-recover=all)
-set(SSAN_OPTIONS -fno-omit-frame-pointer -fstack-protector-all
+set(_LIBRA_SSAN_FLAGS -fno-omit-frame-pointer -fstack-protector-all
                  -fstack-protector-strong -fsanitize-recover=all)
-set(UBSAN_OPTIONS
+set(_LIBRA_UBSAN_FLAGS
     -fno-omit-frame-pointer
     -fsanitize=undefined
     -fsanitize=float-divide-by-zero
@@ -384,47 +328,47 @@ set(UBSAN_OPTIONS
     -fsanitize=vptr
     -fsanitize=pointer-overflow
     -fsanitize-recover=all)
-set(TSAN_OPTIONS -fno-omit-frame-pointer -fsanitize=thread
+set(_LIBRA_TSAN_FLAGS -fno-omit-frame-pointer -fsanitize=thread
                  -fsanitize-recover=all)
 
 set(_LIBRA_SAN_COMPILE_OPTIONS)
 set(_LIBRA_SAN_LINK_OPTIONS)
 set(_LIBRA_SAN_MATCH NO)
 
-if("${LIBRA_SAN}" MATCHES "MSAN")
+if("MSAN" IN_LIST _LIBRA_SAN_LIST)
+  libra_message(
+    WARNING
+    "LIBRA_SAN=MSAN: GCC has no MemorySanitizer; using LeakSanitizer "
+    "(-fsanitize=leak) instead. Use Clang for MemorySanitizer.")
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${MSAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${MSAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_MSAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_MSAN_FLAGS})
 endif()
 
-if("${LIBRA_SAN}" MATCHES "ASAN")
+if("ASAN" IN_LIST _LIBRA_SAN_LIST)
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${ASAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${ASAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_ASAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_ASAN_FLAGS})
 endif()
 
-if("${LIBRA_SAN}" MATCHES "SSAN")
+if("SSAN" IN_LIST _LIBRA_SAN_LIST)
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${SSAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${SSAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_SSAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_SSAN_FLAGS})
 endif()
 
-if("${LIBRA_SAN}" MATCHES "UBSAN")
+if("UBSAN" IN_LIST _LIBRA_SAN_LIST)
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${UBSAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${UBSAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_UBSAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_UBSAN_FLAGS})
 endif()
 
-if("${LIBRA_SAN}" MATCHES "TSAN")
+if("TSAN" IN_LIST _LIBRA_SAN_LIST)
   set(_LIBRA_SAN_MATCH YES)
-  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${TSAN_OPTIONS})
-  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${TSAN_OPTIONS})
+  list(APPEND _LIBRA_SAN_COMPILE_OPTIONS ${_LIBRA_TSAN_FLAGS})
+  list(APPEND _LIBRA_SAN_LINK_OPTIONS ${_LIBRA_TSAN_FLAGS})
 endif()
 
-if(NOT ${_LIBRA_SAN_MATCH} AND NOT "${LIBRA_SAN}" STREQUAL "NONE")
-  libra_message(WARNING "Bad LIBRA_SAN setting ${LIBRA_SAN}: Must be subset \
-of {MSAN,ASAN,SSAN,UBSAN,TSAN} or set to NONE")
-endif()
 
 # ##############################################################################
 # Profiling Options
@@ -432,20 +376,51 @@ endif()
 #[[.rst:
 .. cmake:variable:: LIBRA_PGO_GNU
 
-If GEN: ``-fprofile-generate -fprofile-update=prefer-atomic`` to compiler,
-``-fprofile-generate`` to linker.
+If GEN: ``-fprofile-generate=<build>/pgo -fprofile-update=atomic
+-fprofile-prefix-path=<build>`` to compiler, ``-fprofile-generate=<build>/pgo``
+to linker.
 
-If USE: ``-fprofile-use`` to compiler and linker.
+If USE: ``-fprofile-use=<dir> -fprofile-prefix-path=<build>`` to compiler,
+``-fprofile-use=<dir>`` to linker, where ``<dir>`` is
+:cmake:variable:`LIBRA_PGO_PROFILE_PATH` or ``<build>/pgo``.
+
+``-fprofile-prefix-path`` (GCC 11+) names the ``.gcda`` files after the object
+path *relative to the build directory*, so a USE build in another directory
+finds the GEN build's profiles.
 ]]
 
-if("${LIBRA_PGO}" MATCHES "GEN")
-  set(_LIBRA_PGO_GEN_COMPILE_OPTIONS -fprofile-generate -fprofile-update=atomic)
-  set(_LIBRA_PGO_GEN_LINK_OPTIONS -fprofile-generate)
+if("${LIBRA_PGO}" STREQUAL "GEN" OR "${LIBRA_PGO}" STREQUAL "USE")
+  include(CheckCompilerFlag)
+  get_property(_libra_langs GLOBAL PROPERTY ENABLED_LANGUAGES)
+  if("C" IN_LIST _libra_langs)
+    set(_libra_check_lang C)
+  else()
+    set(_libra_check_lang CXX)
+  endif()
+  check_compiler_flag(${_libra_check_lang} -fprofile-prefix-path=/
+                      _LIBRA_GNU_HAS_PROFILE_PREFIX_PATH)
+  set(_libra_pgo_prefix "")
+  if(_LIBRA_GNU_HAS_PROFILE_PREFIX_PATH)
+    set(_libra_pgo_prefix -fprofile-prefix-path=${CMAKE_BINARY_DIR})
+  elseif(LIBRA_PGO_PROFILE_PATH)
+    libra_message(
+      WARNING
+      "This GCC has no -fprofile-prefix-path, so profiles from another build "
+      "directory (LIBRA_PGO_PROFILE_PATH) won't match; use GCC 11+ or one build "
+      "directory for GEN and USE")
+  endif()
 endif()
 
-if("${LIBRA_PGO}" MATCHES "USE")
-  set(_LIBRA_PGO_USE_COMPILE_OPTIONS -fprofile-use)
-  set(_LIBRA_PGO_USE_LINK_OPTIONS -fprofile-use)
+if("${LIBRA_PGO}" STREQUAL "GEN")
+  set(_LIBRA_PGO_GEN_COMPILE_OPTIONS -fprofile-generate=${_LIBRA_PGO_GEN_DIR}
+                                     -fprofile-update=atomic ${_libra_pgo_prefix})
+  set(_LIBRA_PGO_GEN_LINK_OPTIONS -fprofile-generate=${_LIBRA_PGO_GEN_DIR})
+endif()
+
+if("${LIBRA_PGO}" STREQUAL "USE")
+  set(_LIBRA_PGO_USE_COMPILE_OPTIONS -fprofile-use=${_LIBRA_PGO_USE_DIR}
+                                     ${_libra_pgo_prefix})
+  set(_LIBRA_PGO_USE_LINK_OPTIONS -fprofile-use=${_LIBRA_PGO_USE_DIR})
 endif()
 
 # ##############################################################################
@@ -482,7 +457,7 @@ endif()
 # Valgrind Compatibility Options
 # ##############################################################################
 #[[.rst:
-.. cmake:variable:: LIBRA_VALGRIND_COMPAT_CLANG
+.. cmake:variable:: LIBRA_VALGRIND_COMPAT_GNU
 
 If enabled: ``-mno-sse3`` to compiler.
 ]]
@@ -506,7 +481,7 @@ endif()
 set(_LIBRA_STDLIB_LINK_OPTIONS)
 set(_LIBRA_STDLIB_MATCH NO)
 
-if("${LIBRA_STDLIB}" MATCHES "NONE")
+if("${LIBRA_STDLIB}" STREQUAL "NONE")
   set(_LIBRA_STDLIB_MATCH YES)
   set(_LIBRA_C_STDLIB_LINK_OPTIONS -nostdlib)
   set(_LIBRA_CXX_STDLIB_LINK_OPTIONS -nostdlib)
@@ -515,7 +490,8 @@ endif()
 if(NOT ${_LIBRA_STDLIB_MATCH} AND NOT "${LIBRA_STDLIB}" STREQUAL "UNDEFINED")
   libra_message(
     WARNING
-    "Bad LIBRA_STDLIB setting '${LIBRA_STDLIB}': Must be one of {NONE,STDCXX}")
+    "LIBRA_STDLIB=${LIBRA_STDLIB} isn't supported with GCC (no -stdlib option); "
+    "ignored. Only NONE applies to GCC.")
 endif()
 
 # ##############################################################################
@@ -527,27 +503,6 @@ endif()
 If enabled: ``-m32`` at compile/link, both C/C++.
 ]]
 if(LIBRA_GLOBAL_32BIT)
-  set(CMAKE_EXE_LINKER_FLAGS
-      "${CMAKE_EXE_LINKER_FLAGS} -m32"
-      CACHE STRING "" FORCE)
-  set(CMAKE_SHARED_LINKER_FLAGS
-      "${CMAKE_SHARED_LINKER_FLAGS} -m32"
-      CACHE STRING "" FORCE)
-  set(CMAKE_C_FLAGS
-      "${CMAKE_C_FLAGS} -m32"
-      CACHE STRING "" FORCE)
-  set(CMAKE_CXX_FLAGS
-      "${CMAKE_CXX_FLAGS} -m32"
-      CACHE STRING "" FORCE)
+  # Applied to targets in build-types.cmake; never written to the cache.
+  set(_LIBRA_GLOBAL_32BIT_OPTIONS -m32)
 endif()
-
-# ##############################################################################
-# Filtering build flags for versioning
-#
-# * No warnings
-# * No -fdiagnostics-XX options
-# ##############################################################################
-set(_LIBRA_TARGET_FLAGS_COMPILE_FILTER_REGEX "^-W|diagnostics")
-
-# Regex intentionally matches nothing
-set(_LIBRA_TARGET_FLAGS_LINK_FILTER_REGEX "XXXXNOMATCHXXXX")

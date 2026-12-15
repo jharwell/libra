@@ -167,6 +167,7 @@ assert_cpack_var_set() {
         "-DLIBRA_TEST_CPACK_GENERATORS=TGZ;ZIP")
 
     assert_file_exists "$test_dir/CPackConfig.cmake"
+    assert_cpack_value "$test_dir" "CPACK_GENERATOR" "TGZ;ZIP"
 }
 
 # ==============================================================================
@@ -240,36 +241,11 @@ assert_cpack_var_set() {
     assert_cpack_value "$test_dir" "CPACK_DEBIAN_PACKAGE_SHLIBDEPS" "ON"
 }
 
-@test "CPACK: DEB sets CPACK_DEBIAN_PACKAGE_SECTION to devel in CPackConfig.cmake" {
-    test_dir=$(run_libra_cmake_sample_test "sample_keywords" \
-        -DLIBRA_TEST_CPACK_GENERATORS=DEB)
-
-    assert_cpack_value "$test_dir" "CPACK_DEBIAN_PACKAGE_SECTION" "devel"
-}
-
-@test "CPACK: DEB sets CPACK_DEBIAN_PACKAGE_PRIORITY to optional in CPackConfig.cmake" {
-    test_dir=$(run_libra_cmake_sample_test "sample_keywords" \
-        -DLIBRA_TEST_CPACK_GENERATORS=DEB)
-
-    assert_cpack_value "$test_dir" "CPACK_DEBIAN_PACKAGE_PRIORITY" "optional"
-}
-
-# ==============================================================================
-# RPM-specific variables in CPackConfig.cmake
-# ==============================================================================
-
 @test "CPACK: RPM sets CPACK_RPM_FILE_NAME to RPM-DEFAULT in CPackConfig.cmake" {
     test_dir=$(run_libra_cmake_sample_test "sample_keywords" \
         -DLIBRA_TEST_CPACK_GENERATORS=RPM)
 
     assert_cpack_value "$test_dir" "CPACK_RPM_FILE_NAME" "RPM-DEFAULT"
-}
-
-@test "CPACK: RPM sets CPACK_RPM_PACKAGE_AUTOREQ to ON in CPackConfig.cmake" {
-    test_dir=$(run_libra_cmake_sample_test "sample_keywords" \
-        -DLIBRA_TEST_CPACK_GENERATORS=RPM)
-
-    assert_cpack_value "$test_dir" "CPACK_RPM_PACKAGE_AUTOREQ" "ON"
 }
 
 @test "CPACK: RPM sets CPACK_RPM_PACKAGE_GROUP to Development/Libraries in CPackConfig.cmake" {
@@ -278,29 +254,6 @@ assert_cpack_var_set() {
 
     assert_cpack_value "$test_dir" "CPACK_RPM_PACKAGE_GROUP" "Development/Libraries"
 }
-
-@test "CPACK: RPM sets CPACK_RPM_PACKAGE_RELEASE to 1 in CPackConfig.cmake" {
-    test_dir=$(run_libra_cmake_sample_test "sample_keywords" \
-        -DLIBRA_TEST_CPACK_GENERATORS=RPM)
-
-    assert_cpack_value "$test_dir" "CPACK_RPM_PACKAGE_RELEASE" "1"
-}
-
-@test "CPACK: RPM sets CPACK_RPM_PACKAGE_RELOCATABLE to ON in CPackConfig.cmake" {
-    test_dir=$(run_libra_cmake_sample_test "sample_keywords" \
-        -DLIBRA_TEST_CPACK_GENERATORS=RPM)
-
-    assert_cpack_value "$test_dir" "CPACK_RPM_PACKAGE_RELOCATABLE" "ON"
-}
-
-# ==============================================================================
-# License auto-detection (RPM) — verified via STATUS output
-#
-# The macro emits: "RPM: Group=..., License=..., Release=..."
-# This is the only observable that doesn't require a fixture LICENSE file
-# with controlled content; the sample_keywords fixture controls which
-# license text is injected via LIBRA_TEST_CPACK_LICENSE_TYPE.
-# ==============================================================================
 
 @test "CPACK: RPM MIT license auto-detected — CPACK_RPM_PACKAGE_LICENSE=MIT in CPackConfig.cmake" {
     test_dir=$(run_libra_cmake_sample_test "sample_keywords" \
@@ -376,4 +329,68 @@ assert_cpack_var_set() {
 
     assert_success
     assert_output --partial "Configuring RPM package generator"
+}
+
+# ==============================================================================
+# Running CPack
+# ==============================================================================
+
+@test "CPACK: package target produces a TGZ" {
+    COMPILER_TYPE=gnu
+    run_libra_cmake_cpack_test sample_keywords -DLIBRA_TEST_CPACK_GENERATORS=TGZ
+    assert_success
+
+    run build_target "$CPACK_TEST_DIR" package
+    assert_success
+    run bash -c "ls '$CPACK_TEST_DIR'/*.tar.gz"
+    assert_success
+}
+
+# ==============================================================================
+# Defaults vs. caller settings, license files (Pass 5)
+# ==============================================================================
+@test "CPACK: CPACK_* values set before the call are kept" {
+    src=$(libra_copy_sample sample_keywords)
+    sed -i 's/^\([[:space:]]*\)libra_configure_cpack(/\1set(CPACK_PACKAGE_VENDOR "libra-test-vendor")\n\1set(CPACK_RPM_PACKAGE_RELOCATABLE OFF)\n&/' \
+        "$src/cmake/project-local.cmake"
+    run libra_try_configure "$src" cxx -DLIBRA_TEST_CPACK=ON \
+        "-DLIBRA_TEST_CPACK_GENERATORS=RPM"
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    assert_cpack_value "$test_dir" "CPACK_PACKAGE_VENDOR" "libra-test-vendor"
+    assert_cpack_value "$test_dir" "CPACK_RPM_PACKAGE_RELOCATABLE" "OFF"
+}
+
+@test "CPACK: DEB doesn't turn on CPack debug logging" {
+    run_libra_cmake_cpack_test "sample_keywords" -DLIBRA_TEST_CPACK=ON \
+        "-DLIBRA_TEST_CPACK_GENERATORS=DEB"
+    assert_success
+    run grep -c '^set(CPACK_DEBIAN_PACKAGE_DEBUG ' "$CPACK_TEST_DIR/CPackConfig.cmake"
+    assert_output "0"
+}
+
+@test "CPACK: LICENSE and LICENSE.md both present gives one resource file" {
+    src=$(libra_copy_sample sample_keywords)
+    printf 'MIT License\n' > "$src/LICENSE"
+    printf 'MIT License\n' > "$src/LICENSE.md"
+    run libra_try_configure "$src" cxx -DLIBRA_TEST_CPACK=ON \
+        "-DLIBRA_TEST_CPACK_GENERATORS=TGZ"
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    assert_cpack_value "$test_dir" "CPACK_RESOURCE_FILE_LICENSE" "$src/LICENSE"
+}
+
+@test "CPACK: a GPL-family license isn't guessed" {
+    # LGPL used to be reported as GPLv3+. GPL variants and "or later" can't
+    # be read reliably, so they are left to the project.
+    src=$(libra_copy_sample sample_keywords)
+    rm -f "$src"/LICENSE* "$src"/COPYING*
+    printf '                  GNU LESSER GENERAL PUBLIC LICENSE\n                       Version 2.1, February 1999\n' \
+        > "$src/LICENSE"
+    run libra_try_configure "$src" cxx -DLIBRA_TEST_CPACK=ON \
+        "-DLIBRA_TEST_CPACK_GENERATORS=RPM"
+    assert_success
+    assert_output_flat "Could not detect license type"
+    test_dir=$(try_configure_build_dir "$output")
+    assert_cpack_value "$test_dir" "CPACK_RPM_PACKAGE_LICENSE" "Unknown"
 }

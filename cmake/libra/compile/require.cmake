@@ -99,7 +99,8 @@ function(libra_require_compiler)
 
     # Not the requested compiler ID -- skip (not an error, project may support
     # multiple compilers and call libra_require_compiler once per supported ID)
-    if(NOT _compiler_id MATCHES "${ARG_ID}")
+    # Exact match: Clang is not AppleClang, Intel is not IntelLLVM.
+    if(NOT _compiler_id STREQUAL "${ARG_ID}")
       continue()
     endif()
 

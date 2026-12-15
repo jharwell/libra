@@ -11,7 +11,7 @@ use crate::runner;
 use anyhow;
 use clap;
 use colored::Colorize;
-use log::{debug, error, warn};
+use log::{debug, warn};
 
 // ---------------------------------------------------------------------------
 // Types
@@ -54,18 +54,24 @@ fn run_list(ctx: &runner::Context) -> anyhow::Result<()> {
 /// Show all resolved cache variables for the current preset.
 fn run_show(ctx: &runner::Context) -> anyhow::Result<()> {
     let name = preset::resolve(ctx, ctx.preset.as_deref())?;
-    let _found = preset::configure_preset_enumerate(std::path::PathBuf::from("."), &name)?
-        .ok_or_else(|| anyhow::anyhow!("No such preset '{}'", name))?;
+    anyhow::ensure!(
+        preset::configure_preset_exists(std::path::PathBuf::from("."), &name)?,
+        "No such preset '{}'",
+        name
+    );
 
     println!("Resolved preset '{}':\n", name.bold());
-    if let Some(vars) = preset::configure_preset_enumerate(std::path::PathBuf::from("."), &name)? {
-        let width = vars.iter().map(|(k, _v)| k.len()).max().unwrap_or(20) + 1;
-        for (k, v) in vars.iter() {
-            println!("{:.<width$}: {}", k, v);
+    // A preset whose chain sets no cache variables is valid; it just has
+    // nothing to list.
+    match preset::configure_preset_enumerate(std::path::PathBuf::from("."), &name)? {
+        Some(vars) => {
+            let width = vars.iter().map(|(k, _v)| k.len()).max().unwrap_or(20) + 1;
+            for (k, v) in vars.iter() {
+                println!("{:.<width$}: {}", k, v);
+            }
         }
-    } else {
-        error!("Unable to enumerate preset");
-    };
+        None => println!("(no cache variables)"),
+    }
 
     Ok(())
 }
@@ -78,10 +84,22 @@ fn run_default(ctx: &runner::Context) -> anyhow::Result<()> {
         .as_deref()
         .ok_or_else(|| anyhow::anyhow!("--preset is required"))?;
 
-    let _found = preset::configure_preset_enumerate(std::path::PathBuf::from("."), preset)?
-        .ok_or_else(|| anyhow::anyhow!("No such preset '{}'", preset))?;
+    anyhow::ensure!(
+        preset::configure_preset_exists(std::path::PathBuf::from("."), preset)?,
+        "No such preset '{}'",
+        preset
+    );
 
     let path = std::path::PathBuf::from("CMakeUserPresets.json");
+    if ctx.dry_run {
+        eprintln!(
+            "+ set vendor.libra.defaultConfigurePreset={} in {}",
+            preset,
+            path.display()
+        );
+        return Ok(());
+    }
+
     let mut value: serde_json::Value = if path.exists() {
         let content = std::fs::read_to_string(&path)?;
         serde_json::from_str(&content)

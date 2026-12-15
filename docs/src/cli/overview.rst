@@ -95,11 +95,12 @@ These flags are accepted by every subcommand.
 The escape hatch
 ================
 
-``clibra`` never introduces state that CMake cannot read. The only files
-it ever writes are ``CMakePresets.json`` and ``CMakeUserPresets.json``,
-and only on explicit request. You can stop using ``clibra`` at any point
-and drive the build with plain ``cmake`` / ``ctest`` — no cleanup
-required.
+``clibra`` never introduces state that CMake cannot read. Apart from what CMake
+itself writes into build directories, it touches the filesystem only when you
+ask it to: ``clibra init`` writes projects scaffolding; ``clibra preset
+default`` writes ``CMakeUserPresets.json``; and ``clibra clean --all`` deletes a
+build directory. You can stop using ``clibra`` at any point and drive the build
+with plain ``cmake`` / ``ctest`` — no cleanup required.
 
 To see the exact commands ``clibra`` would run for any operation, use
 ``--dry-run``.

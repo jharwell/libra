@@ -1,7 +1,7 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 if(CMAKE_COLOR_DIAGNOSTICS)
   string(ASCII 27 Esc)

@@ -210,3 +210,50 @@ pub fn run(ctx: &runner::Context, args: TestArgs) -> anyhow::Result<()> {
 
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valgrind_args_per_policy() {
+        let cases = [
+            (ValgrindPolicy::Report, "all", "none", false),
+            (ValgrindPolicy::Errors, "definite,possible", "none", true),
+            (ValgrindPolicy::Definite, "definite,indirect", "definite,indirect", true),
+            (
+                ValgrindPolicy::Leaks,
+                "definite,indirect,possible",
+                "definite,indirect,possible",
+                true,
+            ),
+            (ValgrindPolicy::Strict, "all", "all", true),
+        ];
+        for (policy, show, errors, exitcode) in cases {
+            let args = policy.valgrind_args();
+            assert_eq!(args[0], "--leak-check=full", "{policy:?}");
+            assert!(args.contains(&format!("--show-leak-kinds={show}")), "{policy:?}: {args:?}");
+            assert!(
+                args.contains(&format!("--errors-for-leak-kinds={errors}")),
+                "{policy:?}: {args:?}"
+            );
+            assert_eq!(
+                args.contains(&"--error-exitcode=1".to_string()),
+                exitcode,
+                "{policy:?}: {args:?}"
+            );
+        }
+    }
+
+    /// Policies that fail on leaks must show exactly the kinds they fail on,
+    /// so CTest's defect count agrees with pass/fail.
+    #[test]
+    fn valgrind_failing_policies_show_what_they_fail_on() {
+        for policy in [ValgrindPolicy::Definite, ValgrindPolicy::Leaks, ValgrindPolicy::Strict] {
+            assert_eq!(policy.show_leak_kinds(), policy.error_leak_kinds(), "{policy:?}");
+        }
+    }
+}

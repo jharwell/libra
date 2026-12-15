@@ -319,17 +319,6 @@ setup() {
     done
 }
 
-@test "ANALYSIS: monolithic mode disables misc-include-cleaner for source files" {
-    # In monolithic mode, -misc-include-cleaner must appear in the command for
-    # source files. We verify the generated build.ninja or Makefile contains it.
-    test_dir=$(run_libra_cmake_test "cxx" \
-        -DLIBRA_ANALYSIS=ON)
-
-    # The sentinel string must appear somewhere in the generated build rules.
-    run grep -rV "\-misc-include-cleaner" "$test_dir"
-    assert_success
-}
-
 # ==============================================================================
 # Fixed-DB sentinel path
 # ==============================================================================
@@ -352,4 +341,281 @@ setup() {
 
     run grep -r "libra-fixed-db-sentinel" "$test_dir"
     assert_failure
+}
+
+# ==============================================================================
+# LIBRA_ANALYSIS_LANGUAGE
+#
+# sample_build_info's src/ holds both main.c and main.cpp, so the language
+# setting decides which of them get per-file analysis targets.
+# ==============================================================================
+
+@test "ANALYSIS_LANGUAGE: C selects .c sources for analysis" {
+    test_dir=$(run_libra_cmake_test "c" -DLIBRA_ANALYSIS=ON \
+        -DLIBRA_ANALYSIS_LANGUAGE=C)
+
+    run bash -c "cmake --build '$test_dir' --target help 2>/dev/null | grep 'analyze-clang-tidy-bugprone-' "
+    assert_success
+    assert_output --partial "main_c"
+    refute_output --partial "main_cpp"
+}
+
+@test "ANALYSIS_LANGUAGE: CXX (default) selects .cpp sources for analysis" {
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON)
+
+    run bash -c "cmake --build '$test_dir' --target help 2>/dev/null | grep 'analyze-clang-tidy-bugprone-' "
+    assert_success
+    assert_output --partial "main_cpp"
+    refute_output --partial "main_c "
+}
+
+# ==============================================================================
+# clang-tidy tuning variables
+# ==============================================================================
+
+@test "CLANG_TIDY_CATEGORIES: only the listed categories get targets" {
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        "-DLIBRA_CLANG_TIDY_CATEGORIES=bugprone;cert")
+
+    assert_target_exists "$test_dir" "analyze-clang-tidy-bugprone"
+    assert_target_exists "$test_dir" "analyze-clang-tidy-cert"
+    assert_target_absent "$test_dir" "analyze-clang-tidy-readability"
+    assert_target_absent "$test_dir" "analyze-clang-tidy-modernize"
+}
+
+@test "CLANG_TIDY_CATEGORIES: fix targets follow the same category list" {
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        "-DLIBRA_CLANG_TIDY_CATEGORIES=bugprone;cert")
+
+    assert_target_exists "$test_dir" "fix-clang-tidy-bugprone"
+    assert_target_absent "$test_dir" "fix-clang-tidy-readability"
+}
+
+@test "CLANG_TIDY_CHECKS_CONFIG: appended to the per-category --checks" {
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        "-DLIBRA_CLANG_TIDY_CHECKS_CONFIG=,-bugprone-libra-test-sentinel")
+
+    assert_build_command_contains "$test_dir" "analyze-clang-tidy-bugprone" \
+        "bugprone*,-bugprone-libra-test-sentinel"
+}
+
+@test "CLANG_TIDY_EXTRA_ARGS: passed to clang-tidy" {
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        "-DLIBRA_CLANG_TIDY_EXTRA_ARGS=--extra-arg=-DLIBRA_TEST_SENTINEL")
+
+    assert_build_command_contains "$test_dir" "analyze-clang-tidy-bugprone" \
+        "--extra-arg=-DLIBRA_TEST_SENTINEL"
+}
+
+@test "CLANG_TIDY_FILEPATH: used as --config-file" {
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        -DLIBRA_CLANG_TIDY_FILEPATH="$LIBRA_TESTS_DIR/fixtures/clang-tidy-minimal")
+
+    assert_build_command_contains "$test_dir" "analyze-clang-tidy-bugprone" \
+        "--config-file=$LIBRA_TESTS_DIR/fixtures/clang-tidy-minimal"
+}
+
+@test "CLANG_TIDY_FILEPATH: default points at a config file that exists" {
+    # The default lives in LIBRA's dots/ directory, which must ship with
+    # every consumption mode (in-situ, installed, CPM, conan).
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON)
+
+    # build_command_for is a shell function, so it can't run under bash -c.
+    local cfg
+    cfg=$(build_command_for "$test_dir" analyze-clang-tidy-bugprone |
+        grep -o -- '--config-file=[^ ]*' | head -1 | cut -d= -f2)
+    assert [ -n "$cfg" ]
+    assert_file_exists "$cfg"
+}
+
+# ==============================================================================
+# Running the analysis targets
+#
+# The tests above inspect generated commands. These run clang-tidy for real,
+# once per compilation-database mode, using a fixture config so the outcome
+# does not depend on LIBRA's dots/ defaults.
+# ==============================================================================
+
+@test "RUN: analyze-clang-tidy-bugprone runs with a compilation database" {
+    skip_if_tool_missing clang-tidy
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        -DLIBRA_CLANG_TIDY_FILEPATH="$LIBRA_TESTS_DIR/fixtures/clang-tidy-minimal")
+
+    run build_target "$test_dir" analyze-clang-tidy-bugprone
+    assert_success
+}
+
+@test "RUN: analyze-clang-tidy-bugprone runs with the fixed-DB mode" {
+    skip_if_tool_missing clang-tidy
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        -DLIBRA_USE_COMPDB=NO -DLIBRA_CLANG_TOOLS_USE_FIXED_DB=YES \
+        -DLIBRA_CLANG_TIDY_FILEPATH="$LIBRA_TESTS_DIR/fixtures/clang-tidy-minimal")
+
+    run build_target "$test_dir" analyze-clang-tidy-bugprone
+    assert_success
+}
+
+@test "RUN: analyze-clang-tidy-bugprone runs with the ad-hoc DB mode" {
+    # LIBRA_USE_COMPDB=NO + LIBRA_CLANG_TOOLS_USE_FIXED_DB=NO is the only path
+    # through libra_analyze_clang_build_adhocdb_for_target().
+    skip_if_tool_missing clang-tidy
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        -DLIBRA_USE_COMPDB=NO -DLIBRA_CLANG_TOOLS_USE_FIXED_DB=NO \
+        -DLIBRA_CLANG_TIDY_FILEPATH="$LIBRA_TESTS_DIR/fixtures/clang-tidy-minimal")
+
+    run build_target "$test_dir" analyze-clang-tidy-bugprone
+    assert_success
+}
+
+@test "RUN: analyze-clang-tidy-bugprone runs with LIBRA's default config" {
+    skip_if_tool_missing clang-tidy
+    [[ -f "$LIBRA_SOURCE_ROOT/dots/.clang-tidy-cxx" ]] \
+        || skip "dots/.clang-tidy-cxx not present in this checkout"
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON)
+
+    run build_target "$test_dir" analyze-clang-tidy-bugprone
+    assert_success
+}
+
+# ==============================================================================
+# Fix targets
+# ==============================================================================
+
+@test "FIX: fix-clang-tidy runs clang-tidy with --fix" {
+    skip_if_tool_missing clang-tidy
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON)
+
+    assert_build_command_contains "$test_dir" "fix-clang-tidy" "--fix"
+}
+
+@test "FIX: fix-clang-tidy-<category> per-file targets exist" {
+    skip_if_tool_missing clang-tidy
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON)
+
+    run bash -c "cmake --build '$test_dir' --target help 2>/dev/null | grep -c 'fix-clang-tidy-bugprone-'"
+    assert_success
+    refute_output "0"
+}
+
+@test "FIX: fix-clang-check runs clang-check with --fixit" {
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON)
+    build_target_exists "$test_dir" fix-clang-check || skip "clang-check not found"
+
+    assert_build_command_contains "$test_dir" "fix-clang-check" "--fixit"
+}
+
+# ==============================================================================
+# cppcheck tuning variables
+# ==============================================================================
+
+@test "CPPCHECK_SUPPRESSIONS: each entry becomes --suppress=" {
+    skip_if_tool_missing cppcheck
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        "-DLIBRA_CPPCHECK_SUPPRESSIONS=libraTestA;libraTestB")
+
+    assert_build_command_contains "$test_dir" "analyze-cppcheck" "--suppress=libraTestA"
+    assert_build_command_contains "$test_dir" "analyze-cppcheck" "--suppress=libraTestB"
+}
+
+@test "CPPCHECK_IGNORES: each entry becomes -i" {
+    skip_if_tool_missing cppcheck
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        "-DLIBRA_CPPCHECK_IGNORES=libra_ignored_dir")
+
+    assert_build_command_contains "$test_dir" "analyze-cppcheck" "-ilibra_ignored_dir"
+}
+
+@test "CPPCHECK_EXTRA_ARGS: replaces the default extra args" {
+    skip_if_tool_missing cppcheck
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON \
+        "-DLIBRA_CPPCHECK_EXTRA_ARGS=--libra-test-sentinel")
+
+    assert_build_command_contains "$test_dir" "analyze-cppcheck" "--libra-test-sentinel"
+    assert_build_command_lacks "$test_dir" "analyze-cppcheck" "--library=googletest"
+}
+
+# ==============================================================================
+# Header stubs
+# ==============================================================================
+
+# Copy sample_testing and give it public headers: one under include/c++/ that
+# nothing includes, and one whose name is a substring of an included header.
+_stub_sample() {
+    local src
+    src=$(libra_copy_sample sample_testing)
+    mkdir -p "$src/include/c++" "$src/include/st"
+    echo '#pragma once' > "$src/include/c++/only.hpp"
+    echo '#pragma once' > "$src/include/st/foo.hpp"
+    echo '#pragma once' > "$src/include/st/barfoo.hpp"
+    printf '#include <st/barfoo.hpp>\nint lib_fn() { return 1; }\n' > "$src/src/lib.cpp"
+    echo "$src"
+}
+
+@test "STUBS: a header under a path with regex characters gets a stub" {
+    src=$(_stub_sample)
+    run libra_try_configure "$src" cxx -DLIBRA_ANALYSIS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_file_exists "$test_dir/libra_header_stubs/c++__only_hpp.cpp"
+}
+
+@test "STUBS: including barfoo.hpp doesn't count as including foo.hpp" {
+    src=$(_stub_sample)
+    run libra_try_configure "$src" cxx -DLIBRA_ANALYSIS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_file_exists "$test_dir/libra_header_stubs/st__foo_hpp.cpp"
+    assert_file_not_exists "$test_dir/libra_header_stubs/st__barfoo_hpp.cpp"
+}
+
+@test "STUBS: the stub library is not a registered LIBRA target" {
+    src=$(_stub_sample)
+    run libra_try_configure "$src" cxx -DLIBRA_ANALYSIS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    run grep -E '^_LIBRA_TARGETS:INTERNAL=.*analysis_stubs' "$test_dir/CMakeCache.txt"
+    assert_failure
+}
+
+@test "STUBS: a header-only project is analyzed through its stubs" {
+    src=$(libra_copy_sample sample_header_only)
+    run libra_try_configure "$src" cxx -DLIBRA_ANALYSIS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_file_exists "$test_dir/libra_header_stubs/sample_header_only__add_hpp.cpp"
+    assert_target_exists "$test_dir" analyze-clang-tidy
+}
+
+@test "CPPCHECK: compdb mode checks only the project's files, from the source dir" {
+    # It used to run over the whole compile_commands.json from src/, which
+    # doesn't exist in header-only projects.
+    skip_if_tool_missing cppcheck
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON -DLIBRA_USE_COMPDB=YES)
+
+    assert_build_command_contains "$test_dir" "analyze-cppcheck" "--file-filter="
+    assert_build_command_lacks "$test_dir" "analyze-cppcheck" "/src &&"
+}
+
+# ==============================================================================
+# Per-file target names (Pass 6)
+# ==============================================================================
+@test "ANALYSIS: per-file targets are named by project-relative path" {
+    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_ANALYSIS=ON)
+    run bash -c "cmake --build '$test_dir' --target help 2>/dev/null"
+    assert_output --partial "analyze-clang-tidy-bugprone-src__main_cpp"
+    refute_output --partial "_home_"
+}
+
+@test "ANALYSIS: a source path with a space configures" {
+    src=$(libra_copy_sample sample_build_info)
+    printf 'int libra_space_fn() { return 0; }\n' > "$src/src/with space.cpp"
+    run libra_try_configure "$src" cxx -DLIBRA_TEST_LANGUAGE=CXX -DLIBRA_ANALYSIS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    run bash -c "cmake --build '$test_dir' --target help 2>/dev/null"
+    assert_output --partial "src__with_space_cpp"
 }

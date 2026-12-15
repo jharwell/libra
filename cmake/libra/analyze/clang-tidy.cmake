@@ -1,14 +1,14 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 
 include(libra/defaults)
 include(libra/utils)
 
-#[[.rst
-.. cmake:command: _libra_clang_tidy_build_cmd
+#[[.rst:
+.. cmake:command:: _libra_clang_tidy_build_cmd
 
   Internal helper to build the clang-tidy command for a single file.
   Sets CLANG_TIDY_CMD in the caller's scope.
@@ -21,8 +21,8 @@ include(libra/utils)
 
    :param STD_ARGS: --extra-arg=-std=... or similar
 
-   :param EXTRACTED_ARGS:  Include paths / defines extracted from the cmake
-   target
+   :param EXTRACTED_ARGS: Include paths / defines extracted from the cmake
+    target
 
    :param HEADER_FILTER: Value for --header-filter
 
@@ -39,9 +39,10 @@ macro(
   HEADER_EXCLUDES)
 
   # A nonexistent-but-syntactically-valid path tells clang-tidy to fall back to
-  # flags supplied after '--' (fixed compilation database convention). We use a
-  # well-known sentinel under /tmp so the intent is obvious.
-  set(_LIBRA_FIXED_DB_SENTINEL "/tmp/libra-fixed-db-sentinel")
+  # flags supplied after '--' (fixed compilation database convention). It's
+  # under the build tree, not a shared directory like /tmp, so nobody else can
+  # put a compile_commands.json there.
+  set(_LIBRA_FIXED_DB_SENTINEL "${CMAKE_BINARY_DIR}/libra-fixed-db-sentinel")
 
   if(LIBRA_USE_COMPDB)
     set(CLANG_TIDY_CMD
@@ -57,6 +58,9 @@ macro(
         ${LIBRA_CLANG_TIDY_EXTRA_ARGS}
         ${FILE})
   elseif(LIBRA_CLANG_TOOLS_USE_FIXED_DB)
+    # After '--' the arguments go to the compiler, not clang-tidy, so they must
+    # be plain compiler flags rather than --extra-arg=... options.
+    string(REPLACE "--extra-arg=" "" _std_compiler_args "${STD_ARGS}")
     set(CLANG_TIDY_CMD
         ${clang_tidy_EXECUTABLE}
         --header-filter=${HEADER_FILTER}
@@ -71,7 +75,7 @@ macro(
         ${FILE}
         --
         ${EXTRACTED_ARGS}
-        ${STD_ARGS}
+        ${_std_compiler_args}
         -Wno-unknown-warning-option)
   else()
     set(CLANG_TIDY_CMD
@@ -92,8 +96,8 @@ macro(
   endif()
 endmacro()
 
-#[[.rst
-.. cmake:command: _libra_clang_tidy_should_skip
+#[[.rst:
+.. cmake:command:: _libra_clang_tidy_should_skip
 
   Returns TRUE in OUT_VAR if FILE should be skipped for the
   given CATEGORY.
@@ -123,8 +127,8 @@ macro(
   endif()
 endmacro()
 
-#[[.rst
-.. cmake:command: _libra_register_clang_tidy
+#[[.rst:
+.. cmake:command:: _libra_register_clang_tidy
 
   Register clang-tidy on a target in a specific mode for all configured source
   files.
@@ -234,18 +238,17 @@ function(
         continue()
       endif()
 
-      # Targets can't have '/' or '.' in their names.
-      string(REPLACE "/" "_" file_target "${FILE}")
-      string(REPLACE "." "_" file_target "${file_target}")
+      # See _libra_file_target_name.
+      _libra_file_target_name("${FILE}" file_target)
 
-      if(_is_header)
+      if("${FILE}" IN_LIST HEADERS)
         set(_NO_MISC "")
       else()
         set(_NO_MISC ",-misc-include-cleaner")
       endif()
 
       set(_CHECKS_EXPR
-          "-*${NO_MISC},${CATEGORY}*${LIBRA_CLANG_TIDY_CHECKS_CONFIG}")
+          "-*${_NO_MISC},${CATEGORY}*${LIBRA_CLANG_TIDY_CHECKS_CONFIG}")
       _libra_clang_tidy_build_cmd(
         ${FILE}
         "${_CHECKS_EXPR}"
@@ -269,8 +272,8 @@ function(
   endforeach()
 endfunction()
 
-#[[.rst
-.. cmake:command: _libra_register_checker_clang_tidy
+#[[.rst:
+.. cmake:command:: _libra_register_checker_clang_tidy
 
   Calls :cmake:command:`_libra_register_clang_tidy` in CHECK mode: analyze
   only.
@@ -315,8 +318,8 @@ function(
   libra_message(STATUS "Registered ${LEN} files with ${clang_tidy_NAME}")
 endfunction()
 
-#[[.rst
-.. cmake:command: _libra_register_fixer_clang_tidy
+#[[.rst:
+.. cmake:command:: _libra_register_fixer_clang_tidy
 
   Calls :cmake:command:`_libra_register_clang_tidy` in FIX mode: analyze
   and fix.

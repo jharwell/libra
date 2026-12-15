@@ -1,7 +1,7 @@
 /*
  * Copyright 2025 John Harwell, All rights reserved.
  *
- * SPDX-License Identifier: MIT
+ * SPDX-License-Identifier: MIT
  *
  * Minimal library stub.  Exists so that the STATIC library target has at least
  * one translation unit, and so the consumer has a symbol to link against.

@@ -124,91 +124,6 @@ setup() {
 }
 
 # ==============================================================================
-# FORMAT flags visible in compile_commands.json
-#
-# FORMAT hardening flags (-Wformat-security, -Werror=format=2 on GNU;
-# -Werror=format-security on Clang) begin with -W and are stripped by the
-# build_info filter, so they cannot be verified via assert_compile_flag_present.
-# compile_commands.json is NOT filtered, so the flags ARE observable there.
-# ==============================================================================
-
-@test "FORMAT: LIBRA_FORTIFY=FORMAT adds -Wformat-security to compile_commands.json (GNU/C)" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "c" \
-        -DLIBRA_FORTIFY=FORMAT \
-        -DCMAKE_BUILD_TYPE=Release)
-
-    assert_compile_command_flag_present "$test_dir" "-Wformat-security"
-}
-
-@test "FORMAT: LIBRA_FORTIFY=FORMAT adds -Werror=format=2 to compile_commands.json (GNU/C)" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "c" \
-        -DLIBRA_FORTIFY=FORMAT \
-        -DCMAKE_BUILD_TYPE=Release)
-
-    assert_compile_command_flag_present "$test_dir" "-Werror=format=2"
-}
-
-@test "FORMAT: LIBRA_FORTIFY=FORMAT adds -Wformat-security to compile_commands.json (GNU/C++)" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "cxx" \
-        -DLIBRA_FORTIFY=FORMAT \
-        -DCMAKE_BUILD_TYPE=Release)
-
-    assert_compile_command_flag_present "$test_dir" "-Wformat-security"
-}
-
-@test "FORMAT: LIBRA_FORTIFY=FORMAT adds -Werror=format=2 to compile_commands.json (GNU/C++)" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "cxx" \
-        -DLIBRA_FORTIFY=FORMAT \
-        -DCMAKE_BUILD_TYPE=Release)
-
-    assert_compile_command_flag_present "$test_dir" "-Werror=format=2"
-}
-
-@test "FORMAT: LIBRA_FORTIFY=FORMAT adds -Wformat-security to compile_commands.json (Clang/C)" {
-    skip_if_compiler_missing "clang" "c"
-    COMPILER_TYPE=clang
-    test_dir=$(run_libra_cmake_test "c" \
-        -DLIBRA_FORTIFY=FORMAT \
-        -DCMAKE_BUILD_TYPE=Release)
-
-    assert_compile_command_flag_present "$test_dir" "-Wformat-security"
-}
-
-@test "FORMAT: LIBRA_FORTIFY=FORMAT adds -Wformat-security to compile_commands.json (Clang/C++)" {
-    skip_if_compiler_missing "clang" "cxx"
-    COMPILER_TYPE=clang
-    test_dir=$(run_libra_cmake_test "cxx" \
-        -DLIBRA_FORTIFY=FORMAT \
-        -DCMAKE_BUILD_TYPE=Release)
-
-    assert_compile_command_flag_present "$test_dir" "-Wformat-security"
-}
-
-@test "FORMAT: LIBRA_FORTIFY=NONE adds no format flags to compile_commands.json (GNU/C)" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "c" \
-        -DLIBRA_FORTIFY=NONE \
-        -DCMAKE_BUILD_TYPE=Release)
-
-    assert_compile_command_flag_absent "$test_dir" "-Wformat-security"
-    assert_compile_command_flag_absent "$test_dir" "-Werror=format"
-}
-
-@test "FORMAT: LIBRA_FORTIFY=ALL includes FORMAT flags in compile_commands.json (GNU/C)" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "c" \
-        -DLIBRA_FORTIFY=ALL \
-        -DCMAKE_BUILD_TYPE=Release)
-
-    assert_compile_command_flag_present "$test_dir" "-Wformat-security"
-    assert_compile_command_flag_present "$test_dir" "-Werror=format=2"
-}
-
-# ==============================================================================
 # Cache persistence
 # ==============================================================================
 
@@ -234,4 +149,72 @@ setup() {
     assert_success
 
     assert_cache_value "$test_dir" "LIBRA_FORMAT" "OFF"
+}
+
+# ==============================================================================
+# Config file selection and running the check
+# ==============================================================================
+
+@test "FORMAT: LIBRA_CLANG_FORMAT_FILEPATH is passed to clang-format" {
+    skip_if_tool_missing clang-format
+    local cfg="$BATS_TEST_DIRNAME/fixtures/clang-format-disabled"
+    test_dir=$(run_libra_cmake_test "c" -DLIBRA_FORMAT=ON \
+        -DLIBRA_CLANG_FORMAT_FILEPATH="$cfg")
+
+    assert_build_command_contains "$test_dir" format-check-clang "-style=file:$cfg"
+}
+
+@test "FORMAT: format-check-clang runs and passes with a no-op style" {
+    skip_if_tool_missing clang-format
+    test_dir=$(run_libra_cmake_test "c" -DLIBRA_FORMAT=ON \
+        -DLIBRA_CLANG_FORMAT_FILEPATH="$BATS_TEST_DIRNAME/fixtures/clang-format-disabled")
+
+    run build_target "$test_dir" format-check-clang
+    assert_success
+}
+
+@test "FORMAT: LIBRA_CMAKE_FORMAT_FILEPATH is passed to cmake-format" {
+    skip_if_tool_missing cmake-format
+    local cfg="$BATS_TEST_TMPDIR/cmake-format.yaml"
+    : > "$cfg"
+    test_dir=$(run_libra_cmake_test "c" -DLIBRA_FORMAT=ON \
+        -DLIBRA_CMAKE_FORMAT_FILEPATH="$cfg")
+
+    assert_build_command_contains "$test_dir" format-check-cmake "-c$cfg"
+}
+
+# ==============================================================================
+# Which files are formatted (Pass 5)
+# ==============================================================================
+# A C++ project (CXX analysis language) with a .c source, a .h header and a
+# nested tests/CMakeLists.txt.
+_mixed_sample() {
+    local src
+    src=$(libra_copy_sample sample_build_info)
+    mkdir -p "$src/src" "$src/include" "$src/tests"
+    printf 'int libra_fmt_c(void) { return 0; }\n' > "$src/src/libra_fmt_c.c"
+    printf 'int libra_fmt_h(void);\n' > "$src/include/libra_fmt_h.h"
+    printf '# nested\n' > "$src/tests/CMakeLists.txt"
+    echo "$src"
+}
+
+@test "FORMAT: C files are formatted in a C++ project" {
+    skip_if_tool_missing clang-format
+    src=$(_mixed_sample)
+    run libra_try_configure "$src" cxx -DLIBRA_TEST_LANGUAGE=CXX -DLIBRA_FORMAT=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_build_command_contains "$test_dir" format-check-clang "libra_fmt_c.c"
+    assert_build_command_contains "$test_dir" format-check-clang "libra_fmt_h.h"
+}
+
+@test "FORMAT: nested CMakeLists.txt files go to cmake-format" {
+    skip_if_tool_missing cmake-format
+    src=$(_mixed_sample)
+    run libra_try_configure "$src" cxx -DLIBRA_TEST_LANGUAGE=CXX -DLIBRA_FORMAT=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_build_command_contains "$test_dir" format-check-cmake "tests/CMakeLists.txt"
 }

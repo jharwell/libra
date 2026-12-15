@@ -18,27 +18,6 @@ These directions deepen what ``clibra`` already does well — cmake automation,
 preset management, and build observability — rather than expanding into domains
 served by dedicated tools.
 
-``clibra compdb`` — Compile Database Management
--------------------------------------------------
-
-LSP servers (clangd, ccls) and editor integrations depend on
-``compile_commands.json`` being present at the project root. Right now users
-must know to add ``CMAKE_EXPORT_COMPILE_COMMANDS=ON`` to their preset and then
-manually symlink the result. This is a consistent friction point.
-
-``clibra compdb`` would:
-
-- Ensure ``CMAKE_EXPORT_COMPILE_COMMANDS=ON`` is active for the resolved
-  preset, re-running configure if needed
-- Symlink ``build/<preset>/compile_commands.json`` to the project root,
-  replacing any stale link
-- With ``--merge``, combine compdb files from multiple presets into a single
-  file at the project root — useful when clangd should see both debug and
-  release translation units
-
-The implementation is entirely within cmake's existing output; no new
-dependencies are introduced.
-
 
 ``clibra toolchain`` — Compiler Discovery and Selection
 ---------------------------------------------------------
@@ -62,7 +41,7 @@ compilers remains the user's responsibility.
 -----------------------------------------
 
 ``clibra test`` maps ctest label filters to test types (``unit``,
-:``integration``, ``regression``). The same infrastructure supports a
+``integration``, ``regression``). The same infrastructure supports a
 ``bench`` label convention for benchmark executables, but there is no CLI
 surface for it.
 

@@ -60,7 +60,15 @@ pub fn run(ctx: &runner::Context, args: VersionArgs) -> anyhow::Result<()> {
     // it is read from the CMake cache and therefore can be baked into the
     // compiled binary.
     let baked = if args.self_ {
-        utils::versioning_resolve_self()?
+        // Run from (anywhere inside) a LIBRA checkout.
+        let cwd = std::env::current_dir()?;
+        let root = utils::versioning_find_libra_root(&cwd).ok_or_else(|| {
+            anyhow::anyhow!(
+                "--self: {} is not inside a LIBRA checkout (no cmake/libra/version.cmake)",
+                cwd.display()
+            )
+        })?;
+        utils::versioning_resolve_self(&root)?
     } else {
         let preset = preset::resolve(ctx, None)?;
 
@@ -73,8 +81,8 @@ pub fn run(ctx: &runner::Context, args: VersionArgs) -> anyhow::Result<()> {
     };
 
     debug!(
-        "Resolved version from CMake cache: numeric={},full={}",
-        baked.numeric, baked.full
+        "Resolved version: numeric={},full={},prerelease={}",
+        baked.numeric, baked.full, baked.prerelease
     );
 
     if let Some(to_check) = args.check {

@@ -124,7 +124,7 @@ fn run_html(
         anyhow::ensure!(
             bdir.exists(),
             "Build directory '{}' does not exist for preset '{preset}'.\n\
-         Run 'libra build --preset {preset}' first.",
+         Run 'clibra build --preset {preset}' first.",
             bdir.display()
         );
         open::that(bdir.join("coverage").join("index.html"))?;

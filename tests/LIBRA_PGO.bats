@@ -186,7 +186,8 @@ setup() {
 
     # Merge profile data (Clang-specific step)
     if command -v llvm-profdata; then
-        run llvm-profdata merge -o default.profdata default*.profraw
+        # Profiles go to <build>/pgo, which is also where USE reads default.profdata.
+        run llvm-profdata merge -o pgo/default.profdata pgo/default*.profraw
     else
         skip "llvm-profdata not found"
     fi
@@ -240,7 +241,8 @@ setup() {
     if command -v llvm-profdata-17 &> /dev/null; then
         run llvm-profdata-17 merge -o default.profdata default*.profraw
     elif command -v llvm-profdata &> /dev/null; then
-        run llvm-profdata merge -o default.profdata default*.profraw
+        # Profiles go to <build>/pgo, which is also where USE reads default.profdata.
+        run llvm-profdata merge -o pgo/default.profdata pgo/default*.profraw
     else
         skip "llvm-profdata not found"
     fi
@@ -386,4 +388,65 @@ setup() {
     assert_success
 
     assert_cache_value "$test_dir" "LIBRA_PGO" "USE"
+}
+
+# ==============================================================================
+# Validation
+# ==============================================================================
+
+@test "PGO: unknown value is rejected at configure time" {
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_PGO=BOGUS
+    assert_failure
+    assert_output --partial "LIBRA_PGO"
+}
+
+# ==============================================================================
+# Two build directories (the cookbook workflow)
+# ==============================================================================
+
+@test "PGO: GNU/C USE build in another directory reads the GEN profiles" {
+    COMPILER_TYPE=gnu
+    # Needs -fprofile-prefix-path (GCC 11+); older GCC gets a configure
+    # warning instead (tested below).
+    skip_if_gcc_older_than 10
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_PGO=GEN -DCMAKE_BUILD_TYPE=Release
+    assert_success
+    gen_dir=$(try_configure_build_dir "$output")
+    run cmake --build "$gen_dir"
+    assert_success
+    run "$gen_dir/bin/sample_build_info"
+    run bash -c "ls '$gen_dir'/pgo/*.gcda"
+    assert_success
+
+    # -Wmissing-profile makes a profile the USE build can't find visible.
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_PGO=USE -DCMAKE_BUILD_TYPE=Release \
+        -DLIBRA_PGO_PROFILE_PATH="$gen_dir/pgo" -DCMAKE_C_FLAGS=-Wmissing-profile
+    assert_success
+    use_dir=$(try_configure_build_dir "$output")
+    run cmake --build "$use_dir"
+    assert_success
+    refute_output --partial "profile count data file not found"
+}
+
+@test "PGO: GCC before 11 warns that another directory's profiles won't match" {
+    COMPILER_TYPE=gnu
+    local v
+    v=$(${CXX_COMPILER_EXEC["gnu"]} -dumpversion | cut -d. -f1)
+    [[ "$v" -lt 11 ]] || skip "g++ $v has -fprofile-prefix-path"
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_PGO=USE -DCMAKE_BUILD_TYPE=Release \
+        -DLIBRA_PGO_PROFILE_PATH="$BATS_TEST_TMPDIR/pgo"
+    assert_success
+    assert_output_flat "This GCC has no -fprofile-prefix-path"
+}
+
+@test "PGO: USE without LIBRA_PGO_PROFILE_PATH reads <build>/pgo" {
+    COMPILER_TYPE=gnu
+    test_dir=$(run_libra_cmake_test "c" -DLIBRA_PGO=USE)
+
+    assert_compile_command_flag_present "$test_dir" "-fprofile-use=$test_dir/pgo"
 }

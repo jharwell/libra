@@ -203,7 +203,7 @@ inputs change.
 
 The binary directory is resolved by reading ``binaryDir`` from the
 preset JSON (walking the ``inherits`` chain as needed and expanding
-``${sourceDir}``, ``${presetName}``, and ``${sourceDirName}`` macros).
+``${sourceDir}``, ``${presetName}``, ``${sourceDirName}`` and ``$env{...}``).
 If ``binaryDir`` is absent, ``./build`` is used as the default.
 
 .. list-table::

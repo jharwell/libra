@@ -34,7 +34,7 @@ setup() {
 configure_sample() {
     run_libra_cmake_sample_test "sample_abi" -DLIBRA_ABI=ON \
         -DLIBRA_VISIBILITY=HIDDEN -DLIBRA_SOVERSION=1 \
-         "$@"
+        -DLIBRA_ABI_BASELINE_DIR="$ABI_DIR" "$@"
 }
 
 # dump_baseline [CMAKE_OPTIONS...]
@@ -91,12 +91,13 @@ check_variant() {
 
 @test "ABI: abi-dump writes the baseline" {
     test_dir=$(dump_baseline)
-    [ -f "$ABI_DIR/sample_abi.abi" ]
-    run grep "soname='libsample_abi.so.1'" "$ABI_DIR/sample_abi.abi"
+    local abi=("$ABI_DIR"/sample_abi-v*.abi)
+    assert_file_exists "${abi[0]}"
+    run grep "soname='libsample_abi.so.1'" "${abi[0]}"
     assert_success
 
     # Hidden symbols aren't part of the ABI.
-    run grep "sample_abi_internal" "$ABI_DIR/sample_abi.abi"
+    run grep "sample_abi_internal" "${abi[0]}"
     assert_failure
 }
 
@@ -142,11 +143,35 @@ check_variant() {
     assert_success
 }
 
-@test "ABI: No targets without shared libraries" {
+@test "ABI: Without shared libraries the umbrellas exist and do nothing" {
     test_dir=$(configure_sample -DLIBRA_TEST_LIBTYPE=STATIC)
     run cmake --build "$test_dir" --target abi-check
-    assert_failure
+    assert_success
+    run cmake --build "$test_dir" --target abi-dump
+    assert_success
 
     run cmake "$test_dir"
-    assert_output --partial "no shared libraries to check"
+    assert_output --partial "No shared libraries to check"
+    assert_output --partial "No shared libraries to dump"
+}
+
+@test "ABI: Suppressions are applied when the baseline is written" {
+    # abidw honours type suppressions marked drop=yes by leaving the type
+    # out of the baseline. Before the fix abidw got no --suppressions at all.
+    printf '[suppress_type]\n  name = point\n  drop = yes\n' > "$BATS_TEST_TMPDIR/abi.suppr"
+    test_dir=$(dump_baseline -DLIBRA_ABI_SUPPRESSIONS="$BATS_TEST_TMPDIR/abi.suppr")
+    run grep -c "name='point'" "$ABI_DIR"/*.abi
+    assert_output "0"
+}
+
+@test "ABI: LIBRA_ABI_BASELINE_DIR is where abi-dump writes" {
+    skip_if_tool_missing abidw abidiff
+    local baseline="$BATS_TEST_TMPDIR/abi-baseline"
+    test_dir=$(run_libra_cmake_sample_test "sample_abi" -DLIBRA_ABI=ON \
+        -DLIBRA_SOVERSION=1 -DLIBRA_ABI_BASELINE_DIR="$baseline")
+
+    run build_target "$test_dir" abi-dump
+    assert_success
+    run bash -c "ls '$baseline'/*.abi"
+    assert_success
 }

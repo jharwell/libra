@@ -6,7 +6,7 @@
 
 // Imports
 use clap;
-use log::{debug, warn};
+use log::debug;
 
 use crate::cmake;
 use crate::preset;
@@ -97,22 +97,13 @@ pub fn run_target(ctx: &runner::Context, args: &AnalyzeArgs, target: &str) -> an
 
     cmd.args(["--target", target, "--parallel", &args.jobs.to_string()]);
 
-    if args.keep_going {
-        let generator = cmake::generator(&preset).unwrap_or_else(|e| {
-            warn!("Failed to detect CMake generator: {e}, defaulting to Unix Makefiles");
-            "Unix Makefiles".to_string()
-        });
-
-        if generator == "Ninja" {
-            cmd.args(["--", "-k0"]);
-        } else if generator == "Unix Makefiles" {
-            cmd.args(["--", "--keep-going"]);
-        } else {
-            anyhow::bail!("--keep-going only supported with {{Ninja, Unix Makefiles}} generators");
-        }
-    }
+    // --verbose is a cmake --build option, so it must come before the "--"
+    // that with_keep_going() adds for the native tool.
     if args.verbose {
         cmd.arg("--verbose");
+    }
+    if args.keep_going {
+        cmd = cmake::with_keep_going(cmd, &preset)?;
     }
 
     ctx.run(&mut cmd)?;

@@ -141,7 +141,6 @@ setup() {
     assert_failure
 }
 
-@test "BUILD: failure exit code is non-zero" {
-    run_clibra build --preset no_such_preset_xyzzy
-    assert_failure
+@test "BUILD: --verbose is forwarded" {
+    assert_dry_run_contains "--verbose" build --verbose --preset debug
 }

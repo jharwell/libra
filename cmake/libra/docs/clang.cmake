@@ -15,7 +15,7 @@ function(_libra_apidoc_register_clang CHECK_TARGET)
   add_custom_target(${CHECK_TARGET})
   set_target_properties(${CHECK_TARGET} PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
                                                    EXCLUDE_FROM_ALL 1)
-  _libra_analyze_build_fixeddb_for_target(${PROJECT_NAME} EXTRACTED_ARGS)
+  _libra_analyze_build_fixeddb_for_target(${_LIBRA_MAIN_USAGE} EXTRACTED_ARGS)
 
   get_filename_component(clang_NAME ${clang_EXECUTABLE} NAME)
 
@@ -30,10 +30,9 @@ function(_libra_apidoc_register_clang CHECK_TARGET)
 
   foreach(file ${ARGN})
     # We create one target per file we want to check so that we can do analysis
-    # in parallel if desired. Targets can't have '/' on '.' in their names,
-    # hence the replacements.
-    string(REPLACE "/" "_" file_target "${file}")
-    string(REPLACE "." "_" file_target "${file_target}")
+    # in parallel if desired. See _libra_file_target_name for how
+    # the file becomes part of the target name.
+    _libra_file_target_name("${file}" file_target)
 
     add_custom_target(
       ${CHECK_TARGET}-${file_target}

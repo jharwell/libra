@@ -40,7 +40,9 @@ reference, see :ref:`reference/targets`. For the flag reference, see
 
 LIBRA requires a ``docs/Doxyfile.in`` template. CMake substitutes
 project variables (``@PROJECT_NAME@``, ``@PROJECT_SOURCE_DIR@``, etc.)
-at configure time to produce ``docs/Doxyfile``.
+at configure time to produce ``<build>/<project>-docs/Doxyfile``. Doxygen
+creates ``OUTPUT_DIRECTORY`` but not its parents, so put it in a directory
+that exists, such as the one holding the generated Doxyfile.
 
 Minimal ``docs/Doxyfile.in``:
 
@@ -49,7 +51,7 @@ Minimal ``docs/Doxyfile.in``:
    PROJECT_NAME      = "@PROJECT_NAME@"
    INPUT             = "@PROJECT_SOURCE_DIR@/include" \
                        "@PROJECT_SOURCE_DIR@/src"
-   OUTPUT_DIRECTORY  = "@PROJECT_BINARY_DIR@/docs/doxygen"
+   OUTPUT_DIRECTORY  = "@PROJECT_BINARY_DIR@/@PROJECT_NAME@-docs/doxygen"
    GENERATE_HTML     = YES
    GENERATE_XML      = YES
    RECURSIVE         = YES

@@ -162,6 +162,13 @@ _libra_setup_installed_package() {
         cmake --install "$build_dir" \
             || { echo "ERROR: cmake install failed for installed_package setup" >&2; exit 1; }
 
+        # An install that installed nothing "succeeds"; say so plainly rather
+        # than failing on the stamp.
+        if [[ -z "$(find "$LIBRA_INSTALL_PREFIX" -name 'libra-config.cmake' 2>/dev/null)" ]]; then
+            echo "ERROR: installing LIBRA to $LIBRA_INSTALL_PREFIX produced no libra-config.cmake" >&2
+            exit 1
+        fi
+
         touch "$stamp"
     ) 200>"$lockfile"
 
@@ -207,6 +214,11 @@ _libra_setup_conan() {
 # reconfigure_libra_test() must pass to cmake for the active mode.
 ################################################################################
 _consume_mode_cmake_args() {
+    # Samples are configured in place, so LIBRA_LINK_COMPDB's default would
+    # put compile_commands.json links into tests/sample_*/ (and parallel tests
+    # would keep repointing them). LIBRA_LINK_COMPDB.bats turns it back on in
+    # copies of the samples.
+    echo "-DLIBRA_LINK_COMPDB=OFF"
     case "$LIBRA_CONSUME_MODE" in
         in_situ)
             # Pass source root so libra_consume.cmake can use it even in in_situ
@@ -235,6 +247,23 @@ _consume_mode_cmake_args() {
             ;;
         # Unknown modes are caught in setup_libra_test; nothing to do here
     esac
+}
+
+################################################################################
+# Generator selection
+#
+# LIBRA_TEST_GENERATOR (optional) selects the CMake generator for the helpers
+# that configure+build sample projects. Unset means CMake's default (Unix
+# Makefiles on Linux), which is what the flags.make/make -qp based assertions
+# expect. LIBRA_NINJA.bats sets it to "Ninja" and sticks to
+# generator-agnostic assertions (compile_commands.json, *_target_exists via
+# build_target_exists, build_command_for).
+################################################################################
+_libra_generator_args() {
+    if [[ -n "${LIBRA_TEST_GENERATOR:-}" ]]; then
+        echo "-G"
+        echo "${LIBRA_TEST_GENERATOR}"
+    fi
 }
 
 ################################################################################
@@ -291,6 +320,21 @@ skip_if_gcc_older_than() {
     GCC_VERSION=$(${CXX_COMPILER_EXEC["gnu"]} -dumpversion | cut -d. -f1)
     if [ "$GCC_VERSION" -le "$version" ]; then
         skip "g++ version $GCC_VERSION <= $version"
+    fi
+}
+
+# Skip a test that runs a Clang-sanitized binary where that can't work: the
+# sanitizer runtimes before LLVM 18 crash at startup, intermittently, on kernels
+# with more than 28 bits of mmap ASLR entropy (vm.mmap_rnd_bits, 32 on recent
+# Ubuntu). Nothing LIBRA does can fix that.
+# Usage: skip_if_clang_sanitizer_runtime_broken
+skip_if_clang_sanitizer_runtime_broken() {
+    local bits
+    bits=$(cat /proc/sys/vm/mmap_rnd_bits 2>/dev/null || echo 0)
+    local v
+    v=$(${CXX_COMPILER_EXEC["clang"]} -dumpversion | cut -d. -f1)
+    if [[ "$bits" -gt 28 && "$v" -lt 18 ]]; then
+        skip "clang $v sanitizer runtimes crash with vm.mmap_rnd_bits=$bits (fixed in LLVM 18)"
     fi
 }
 
@@ -377,6 +421,11 @@ EOF
         cmake_args+=("-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=$test_dir/bin")
     fi
 
+    # Optional generator override (see LIBRA_TEST_GENERATOR above)
+    while IFS= read -r _flag; do
+        [[ -n "$_flag" ]] && cmake_args+=("$_flag")
+    done < <(_libra_generator_args)
+
     # Add user-provided cmake options
     cmake_args+=("${cmake_options[@]}")
 
@@ -392,9 +441,9 @@ EOF
     # CI quicker.
     [ -n "$GITHUB_ACTIONS" ] && echo "$output" >&3
 
-    run make
+    run cmake --build .
     if [ "$status" -ne 0 ]; then
-        libra_print_run_failure "make"
+        libra_print_run_failure "build"
         return 1
     fi
     # Echo unconditionally on success to make debugging odd things in
@@ -491,6 +540,9 @@ run_libra_cmake_sample_test() {
     while IFS= read -r _flag; do
         [[ -n "$_flag" ]] && cmake_args+=("$_flag")
     done < <(_consume_mode_cmake_args)
+    while IFS= read -r _flag; do
+        [[ -n "$_flag" ]] && cmake_args+=("$_flag")
+    done < <(_libra_generator_args)
 
     if [[ "${LIBRA_CONSUME_MODE:-in_situ}" == "conan" ]]; then
         mkdir -p "$test_dir/conan"
@@ -640,24 +692,54 @@ get_standard() {
     fi
 }
 
-# Get compile flags from build info
-# Usage: get_compile_flags TEST_DIR LANG
-get_compile_flags() {
-    local test_dir="$1"
-    local lang="$2"
-    local build_info=$(get_build_info_file "$test_dir" "$lang")
-
-    grep 'COMPILE_FLAGS' "$build_info" | sed 's/.*COMPILE_FLAGS[[:space:]]*=[[:space:]]*"\(.*\)";/\1/'
+# The project's main target in a configured build dir (CMAKE_PROJECT_NAME:
+# sample_build_info, sample_dep_isolation's root, ...).
+_flags_target() {
+    grep '^CMAKE_PROJECT_NAME:' "$1/CMakeCache.txt" | cut -d= -f2
 }
 
-# Get link flags from build info
+# Get the compile flags (options and -D definitions) the build actually uses
+# for the main target's LANG sources, from the generated build system. These
+# used to be read from the build_info file written by
+# libra_configure_source_file(), but that only records flags that change the
+# generated code (no -W... diagnostics), so it can't show what LIBRA passes.
+# Usage: get_compile_flags TEST_DIR LANG
+get_compile_flags() {
+    local test_dir="$1" lang="$2" target
+    target=$(_flags_target "$test_dir")
+    local L=C; [[ "$lang" == "cxx" ]] && L=CXX
+    if [[ -f "$test_dir/build.ninja" ]]; then
+        # FLAGS/DEFINES lines follow the first object's build statement for
+        # a LANG compile rule.
+        awk -v t="CMakeFiles/${target}.dir/" -v r="^${L}_COMPILER__" '
+            $1 == "build" && index($2, t) == 1 && $3 ~ r { inb = 1; next }
+            inb && /^  (FLAGS|DEFINES) = / { sub(/^  [A-Z]+ = /, ""); printf "%s ", $0; next }
+            inb && !/^  / { exit }
+        ' "$test_dir/build.ninja"
+        echo
+    else
+        local f="$test_dir/CMakeFiles/${target}.dir/flags.make"
+        [[ -f "$f" ]] || return 0
+        sed -n "s/^${L}_FLAGS = //p; s/^${L}_DEFINES = //p" "$f" | tr '\n' ' '
+        echo
+    fi
+}
+
+# Get the main target's link command line (with its flags).
 # Usage: get_link_flags TEST_DIR LANG
 get_link_flags() {
-    local test_dir="$1"
-    local lang="$2"
-    local build_info=$(get_build_info_file "$test_dir" "$lang")
-
-    grep 'LINK_FLAGS' "$build_info" | sed 's/.*LINK_FLAGS[[:space:]]*=[[:space:]]*"\(.*\)";/\1/'
+    local test_dir="$1" target
+    target=$(_flags_target "$test_dir")
+    if [[ -f "$test_dir/build.ninja" ]]; then
+        awk -v t="$target" '
+            $1 == "build" && $2 ~ ("(^|/)(lib)?" t "(\\.[a-z.0-9]+)?:$") && $3 ~ /LINKER/ { inb = 1; next }
+            inb && /^  LINK_FLAGS = / { sub(/^  LINK_FLAGS = /, ""); print; exit }
+            inb && !/^  / { inb = 0 }
+        ' "$test_dir/build.ninja"
+    else
+        local f="$test_dir/CMakeFiles/${target}.dir/link.txt"
+        [[ -f "$f" ]] && cat "$f"
+    fi
 }
 # Check if a flag is present in compile flags
 # Usage: has_compile_flag TEST_DIR LANG FLAG
@@ -871,18 +953,19 @@ assert_lto_flag_absent() {
         'matching lines' "$(grep -E -- '-flto|-ipo' "$flags_file")"
 }
 
-# Assert that a makefile target exists
+# Assert that a build target exists (Makefiles or Ninja; see
+# build_target_exists).
 # Usage: assert_target_exists TEST_DIR TARGET
 assert_target_exists() {
-    makefile_target_exists "$1" "$2" && return 0
-    libra_fail "make target missing" target "$2" 'build dir' "$1"
+    build_target_exists "$1" "$2" && return 0
+    libra_fail "build target missing" target "$2" 'build dir' "$1"
 }
 
-# Assert that a makefile target does not exist
+# Assert that a build target does not exist (Makefiles or Ninja).
 # Usage: assert_target_absent TEST_DIR TARGET
 assert_target_absent() {
-    makefile_target_exists "$1" "$2" || return 0
-    libra_fail "unexpected make target" target "$2" 'build dir' "$1"
+    build_target_exists "$1" "$2" || return 0
+    libra_fail "unexpected build target" target "$2" 'build dir' "$1"
 }
 
 # Assert standard equals expected value
@@ -948,6 +1031,10 @@ EOF
         cmake_args+=("-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=$test_dir/bin")
     fi
 
+    while IFS= read -r _flag; do
+        [[ -n "$_flag" ]] && cmake_args+=("$_flag")
+    done < <(_libra_generator_args)
+
     cmake_args+=("${cmake_options[@]}")
 
     cd "$test_dir"
@@ -959,9 +1046,9 @@ EOF
         return 1
     fi
 
-    run make
+    run cmake --build .
     if [ "$status" -ne 0 ]; then
-        libra_print_run_failure "make"
+        libra_print_run_failure "build"
         cd - > /dev/null
         return 1
     fi
@@ -1224,6 +1311,18 @@ setup_cli_test() {
     export CLI_TEST_DIR="${BATS_TEST_TMPDIR}/project"
     cp -r "$CLI_PROJECT_DIR" "$CLI_TEST_DIR"
     cd "$CLI_TEST_DIR"
+
+    # Optionally run against another generator (e.g. Ninja, which is what
+    # `clibra init` produces) by rewriting the fixture's presets.
+    if [[ -n "${LIBRA_TEST_GENERATOR:-}" ]]; then
+        python3 -I -c 'import json,sys
+p, gen = sys.argv[1], sys.argv[2]
+d = json.load(open(p))
+for c in d["configurePresets"]:
+    if "generator" in c:
+        c["generator"] = gen
+json.dump(d, open(p, "w"), indent=2)' CMakePresets.json "$LIBRA_TEST_GENERATOR"
+    fi
 }
 
 # Run clibra with the given arguments.
@@ -1255,4 +1354,217 @@ assert_build_dir_exists() {
 # Usage: assert_build_dir_absent PRESET
 assert_build_dir_absent() {
     assert_dir_not_exists "build/$1"
+}
+
+################################################################################
+# Execution helpers
+#
+# The helpers above mostly inspect what a configure step *generated*. The
+# helpers below actually run things: configure-only runs whose failure is the
+# expected outcome, builds of individual targets, ctest, and the commands a
+# target would execute. They work with both Unix Makefiles and Ninja.
+################################################################################
+
+# Configure a sample project into a fresh directory WITHOUT building, for use
+# under `run` when the configure step itself is what's being tested (including
+# expected failures).
+#
+# Usage: run libra_try_configure SAMPLE_SRC_DIR LANG [CMAKE_OPTIONS...]
+#   SAMPLE_SRC_DIR  absolute path, or a directory name under tests/
+#   LANG            c | cxx | both (which compilers to pass explicitly)
+# Output: cmake's combined stdout/stderr; the last line is the build dir as
+#         "LIBRA_TEST_BUILD_DIR=<path>".
+# Returns: cmake's exit status
+libra_try_configure() {
+    local src="$1" lang="$2"
+    shift 2
+    [[ "$src" = /* ]] || src="$LIBRA_TESTS_DIR/$src"
+
+    local test_dir
+    test_dir="$(mktemp -d "$TEST_BUILD_DIR/try_XXXXXX")"
+
+    local cmake_args=(
+        -S "$src" -B "$test_dir"
+        -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE:-Debug}"
+        -DCMAKE_INSTALL_PREFIX="$test_dir/install"
+        --log-level="${LOGLEVEL:-STATUS}"
+    )
+    case "$lang" in
+        c)    cmake_args+=(-DCMAKE_C_COMPILER="$(get_compiler "${COMPILER_TYPE:-gnu}" c)") ;;
+        cxx)  cmake_args+=(-DCMAKE_CXX_COMPILER="$(get_compiler "${COMPILER_TYPE:-gnu}" cxx)") ;;
+        both) cmake_args+=(-DCMAKE_C_COMPILER="$(get_compiler "${COMPILER_TYPE:-gnu}" c)"
+                           -DCMAKE_CXX_COMPILER="$(get_compiler "${COMPILER_TYPE:-gnu}" cxx)") ;;
+    esac
+
+    while IFS= read -r _flag; do
+        [[ -n "$_flag" ]] && cmake_args+=("$_flag")
+    done < <(_consume_mode_cmake_args; _libra_generator_args)
+
+    # conan mode: generate the per-test toolchain, as run_libra_cmake_test
+    # does. Its output isn't part of what callers assert on.
+    if [[ "${LIBRA_CONSUME_MODE:-in_situ}" == "conan" ]]; then
+        mkdir -p "$test_dir/conan"
+        if ! conan install \
+              --requires="libra/${LIBRA_CONAN_VERSION}" \
+              --output-folder="$test_dir/conan" \
+              --generator=CMakeToolchain \
+              -s build_type="${CMAKE_BUILD_TYPE:-Debug}" \
+              --build=missing > "$test_dir/conan/install.log" 2>&1; then
+            cat "$test_dir/conan/install.log"
+            echo "LIBRA_TEST_BUILD_DIR=$test_dir"
+            return 1
+        fi
+        cmake_args+=("-DCMAKE_TOOLCHAIN_FILE=$test_dir/conan/conan_toolchain.cmake")
+        cmake_args+=("-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=$test_dir/bin")
+    fi
+
+    cmake_args+=("$@")
+
+    local rc=0
+    cmake "${cmake_args[@]}" 2>&1 || rc=$?
+    echo "LIBRA_TEST_BUILD_DIR=$test_dir"
+    return $rc
+}
+
+# Extract the build dir from the output of `run libra_try_configure ...`.
+# Usage: test_dir=$(try_configure_build_dir "$output")
+try_configure_build_dir() {
+    sed -n 's/^LIBRA_TEST_BUILD_DIR=//p' <<< "$1" | tail -1
+}
+
+# Copy a sample project to a scratch location so a test can add, remove or
+# edit fixture files without touching the repository. The copy keeps working
+# because tests/consume is symlinked next to it (samples include
+# ../consume/libra_consume.cmake).
+#
+# Usage: copy=$(libra_copy_sample SAMPLE_NAME)
+libra_copy_sample() {
+    local name="$1"
+    local root="$BATS_TEST_TMPDIR/samples"
+    mkdir -p "$root"
+    [[ -e "$root/consume" ]] || ln -s "$LIBRA_TESTS_DIR/consume" "$root/consume"
+    [[ -e "$root/common.cmake" ]] || ln -s "$LIBRA_TESTS_DIR/common.cmake" "$root/common.cmake"
+    rm -rf "${root:?}/$name"
+    cp -r "$LIBRA_TESTS_DIR/$name" "$root/$name"
+    libra_strip_packaging_for_conan "$root/$name"
+    echo "$root/$name"
+}
+
+# When Conan drives the build, LIBRA's packaging modules aren't in the Conan
+# package (Conan does the packaging), so drop a sample copy's single-line
+# packaging calls from its project-local.cmake. Other modes: no-op.
+# Usage: libra_strip_packaging_for_conan SAMPLE_COPY_DIR
+libra_strip_packaging_for_conan() {
+    [[ "${LIBRA_CONSUME_MODE:-in_situ}" == "conan" ]] || return 0
+    local f="$1/cmake/project-local.cmake"
+    [[ -f "$f" ]] || return 0
+    sed -i -E '/^[[:space:]]*libra_(configure_exports|install_[a-z_]+|configure_cpack|register_[a-z_]+_for_install)\(.*\)[[:space:]]*$/d' "$f"
+}
+
+# Build one target in a configured build dir.
+# Usage: run build_target TEST_DIR TARGET
+build_target() {
+    cmake --build "$1" --target "$2" 2>&1
+}
+
+# Whether a build target exists, for either generator.
+# Usage: build_target_exists TEST_DIR TARGET
+build_target_exists() {
+    local test_dir="$1" target="$2"
+    if [[ -f "$test_dir/build.ninja" ]]; then
+        ninja -C "$test_dir" -t targets all 2>/dev/null \
+            | grep -q "^${target}: "
+    else
+        makefile_target_exists "$test_dir" "$target"
+    fi
+}
+
+# Print the shell commands a target (and its dependencies) would run, without
+# running them. Ninja: `ninja -t commands`; Makefiles: `make -n`.
+# Usage: build_command_for TEST_DIR TARGET
+build_command_for() {
+    local test_dir="$1" target="$2"
+    if [[ -f "$test_dir/build.ninja" ]]; then
+        ninja -C "$test_dir" -t commands "$target" 2>/dev/null
+    else
+        make -C "$test_dir" -n "$target" 2>/dev/null
+    fi
+}
+
+# Assert that the commands for TARGET contain a fixed string.
+# Usage: assert_build_command_contains TEST_DIR TARGET STRING
+assert_build_command_contains() {
+    local cmds
+    cmds="$(build_command_for "$1" "$2")"
+    grep -qF -- "$3" <<< "$cmds" && return 0
+    libra_fail "build command missing expected text" \
+        target "$2" expected "$3" commands "$cmds"
+}
+
+# Assert that the commands for TARGET do NOT contain a fixed string.
+# Usage: assert_build_command_lacks TEST_DIR TARGET STRING
+assert_build_command_lacks() {
+    local cmds
+    cmds="$(build_command_for "$1" "$2")"
+    grep -qF -- "$3" <<< "$cmds" || return 0
+    libra_fail "build command contains unexpected text" \
+        target "$2" unexpected "$3" commands "$cmds"
+}
+
+# Run ctest in a build dir. Extra args are passed through (e.g. -R name).
+# Usage: run run_ctest TEST_DIR [CTEST_ARGS...]
+run_ctest() {
+    local test_dir="$1"
+    shift
+    ctest --test-dir "$test_dir" --output-on-failure "$@" 2>&1
+}
+
+# Assert the ctest result of a single test, by exact name.
+# Usage: assert_ctest_result TEST_DIR TEST_NAME passed|failed
+assert_ctest_result() {
+    local test_dir="$1" name="$2" want="$3"
+    local out rc=0
+    out="$(ctest --test-dir "$test_dir" -R "^${name}\$" --output-on-failure 2>&1)" || rc=$?
+    if ! grep -q "tests passed\|tests failed" <<< "$out" \
+       || grep -q "No tests were found" <<< "$out"; then
+        libra_fail "ctest did not run the test" test "$name" output "$out"
+        return
+    fi
+    if [[ "$want" == passed && $rc -eq 0 ]] || [[ "$want" == failed && $rc -ne 0 ]]; then
+        return 0
+    fi
+    libra_fail "unexpected ctest result" test "$name" expected "$want" \
+        exit_status "$rc" output "$out"
+}
+
+# Skip the current test unless a tool is on PATH.
+# Usage: skip_if_tool_missing TOOL [TOOL...]
+skip_if_tool_missing() {
+    local t
+    for t in "$@"; do
+        command -v "$t" > /dev/null 2>&1 || skip "$t not installed"
+    done
+}
+
+# Assert that $output contains TEXT once whitespace runs (including the line
+# breaks CMake inserts when it wraps a message) are squeezed to single spaces.
+# Usage: assert_output_flat TEXT
+assert_output_flat() {
+    local flat want
+    flat=$(tr -s ' \n\t' '   ' <<< "$output" | sed 's/  */ /g')
+    want=$(tr -s ' \n\t' '   ' <<< "$1" | sed 's/  */ /g; s/^ //; s/ $//')
+    [[ "$flat" == *"$want"* ]] && return 0
+    libra_fail "output does not contain text (whitespace-insensitive)" \
+        expected "$want" output "$output"
+}
+
+# The negation of assert_output_flat.
+# Usage: refute_output_flat TEXT
+refute_output_flat() {
+    local flat want
+    flat=$(tr -s ' \n\t' '   ' <<< "$output" | sed 's/  */ /g')
+    want=$(tr -s ' \n\t' '   ' <<< "$1" | sed 's/  */ /g; s/^ //; s/ $//')
+    [[ "$flat" != *"$want"* ]] && return 0
+    libra_fail "output contains unexpected text (whitespace-insensitive)" \
+        unexpected "$want" output "$output"
 }

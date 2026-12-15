@@ -59,7 +59,10 @@ Choose the integration method that fits your workflow:
       .. code-block:: python
 
          def build_requirements(self):
-             self.tool_requires("libra/0.8.0")
+             self.tool_requires("libra/<version>")
+
+      Use a LIBRA release for ``<version>``; these docs describe
+      |libra_version|.
 
       **CMakeLists.txt:**
 
@@ -105,10 +108,12 @@ Choose the integration method that fits your workflow:
       .. code-block:: cmake
 
          cmake_minimum_required(VERSION 3.31)
-         add_subdirectory(libra)
          list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/libra/cmake)
          project(my_project C CXX)
          include(libra/project)
+
+      Only LIBRA's ``cmake/`` directory is used; there is nothing to
+      :cmake:command:`add_subdirectory`.
 
 .. _concepts/project-setup/layout:
 
@@ -176,8 +181,8 @@ This keeps the root ``CMakeLists.txt`` clean and portable:
    :cmake:command:`libra_add_executable()` and
    :cmake:command:`libra_add_library()` wrap CMake's built-in equivalents
    and automatically apply LIBRA's compiler flags, analysis targets, and
-   quality gates. Targets registered with plain ``add_executable()`` or
-   ``add_library()`` will not receive LIBRA features unless you manually
+   quality gates. Targets registered with plain :cmake:command:`add_executable` or
+   :cmake:command:`add_library` will not receive LIBRA features unless you manually
    apply them.
 
    Always prefer the LIBRA variants for targets you want LIBRA to manage.

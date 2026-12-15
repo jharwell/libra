@@ -37,7 +37,19 @@ pub fn run(ctx: &runner::Context, args: CiArgs) -> anyhow::Result<()> {
     for f in ["CMakeUserPresets.json", "CMakePresets.json"] {
         if preset::workflow_preset_exists(f, &preset)? {
             debug!("Running ci workflow preset");
-            ctx.run(&mut cmake::base_workflow(&preset))?;
+            // cmake --workflow takes --fresh but has no way to pass -D or to
+            // force a reconfigure, so refuse those rather than ignore them.
+            anyhow::ensure!(
+                args.configure.defines.is_empty() && !args.configure.reconfigure,
+                "'{preset}' is a workflow preset: -D and --reconfigure can't be \
+                 passed to 'cmake --workflow'. Set the values in its configure \
+                 preset, or use --fresh."
+            );
+            let mut cmd = cmake::base_workflow(&preset);
+            if args.configure.fresh {
+                cmd.arg("--fresh");
+            }
+            ctx.run(&mut cmd)?;
             return Ok(());
         }
     }

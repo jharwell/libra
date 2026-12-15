@@ -97,7 +97,7 @@ Project version resolution
 
 :cmake:command:`libra_extract_version` resolves the calling project's version
 by trying each tier in order and stopping at the first that succeeds. Git is
-run in ``CMAKE_CURRENT_SOURCE_DIR`` of the caller, and is allowed to find a
+run in :cmake:variable:`CMAKE_CURRENT_SOURCE_DIR` of the caller, and is allowed to find a
 repository in any parent directory.
 
 .. list-table::
@@ -132,7 +132,7 @@ tier.
 **Scope.** When called from the top-level ``CMakeLists.txt``, the results are
 written as ``INTERNAL`` cache variables, which is where ``clibra version`` reads
 them. When called from a subproject (e.g. a dependency brought in with
-``add_subdirectory()`` that also calls it), the results are set as normal
+:cmake:command:`add_subdirectory` that also calls it), the results are set as normal
 variables in that subproject's directory scope only, so each project sees its
 own version and the cache keeps the top-level project's.
 
@@ -141,9 +141,8 @@ own version and the cache keeps the top-level project's.
 LIBRA version resolution
 ========================
 
-:cmake:variable:`LIBRA_VERSION` is resolved by
-:cmake:command:`libra_resolve_self_version`, which ``include(libra/project)``
-calls automatically. It never emits warnings.
+:cmake:variable:`LIBRA_VERSION` is resolved automatically by
+``include(libra/project)``. It never emits warnings.
 
 .. list-table::
    :header-rows: 1
@@ -173,7 +172,7 @@ What that means for each way of consuming LIBRA:
 
    * - Consumption mode
      - Tier used
-     - Example ``LIBRA_VERSION``
+     - Example :cmake:variable:`LIBRA_VERSION`
    * - Conan package
      - 1 (baked)
      - ``0.13.13-dev.2``, frozen at ``conan export`` time

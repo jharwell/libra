@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# BATS tests for LIBRA_NO_EXCEPTIONS, and its deprecated name LIBRA_OPT_NO_EXCEPTIONS
+# BATS tests for LIBRA_NO_EXCEPTIONS
 #
 # Build type: Release
 #
@@ -108,35 +108,5 @@ setup() {
     run cmake "$BATS_TEST_DIRNAME/sample_build_info" -DLIBRA_NO_EXCEPTIONS=OFF --log-level=ERROR
     assert_success
 
-    assert_cache_value "$test_dir" "LIBRA_NO_EXCEPTIONS" "OFF"
-}
-
-
-# ------------------------------------------------------------------------------
-# Deprecated name
-# ------------------------------------------------------------------------------
-
-@test "NO_EXCEPTIONS: Deprecated LIBRA_OPT_NO_EXCEPTIONS still works" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "cxx" -DLIBRA_OPT_NO_EXCEPTIONS=ON)
-
-    assert_compile_flag_present "$test_dir" "cxx" "-fno-exceptions"
-    assert_cache_value "$test_dir" "LIBRA_NO_EXCEPTIONS" "ON"
-}
-
-@test "NO_EXCEPTIONS: Deprecated LIBRA_OPT_NO_EXCEPTIONS warns and leaves the cache" {
-    COMPILER_TYPE=gnu
-    test_dir=$(run_libra_cmake_test "cxx")
-
-    cd "$test_dir"
-    run cmake "$BATS_TEST_DIRNAME/sample_build_info" -DLIBRA_OPT_NO_EXCEPTIONS=ON
-    assert_success
-    assert_output --partial "LIBRA_OPT_NO_EXCEPTIONS is deprecated"
-    ! grep -q "^LIBRA_OPT_NO_EXCEPTIONS:" "$test_dir/CMakeCache.txt"
-
-    # Doesn't override the new name on later reconfigures
-    run cmake "$BATS_TEST_DIRNAME/sample_build_info" -DLIBRA_NO_EXCEPTIONS=OFF
-    assert_success
-    refute_output --partial "LIBRA_OPT_NO_EXCEPTIONS is deprecated"
     assert_cache_value "$test_dir" "LIBRA_NO_EXCEPTIONS" "OFF"
 }

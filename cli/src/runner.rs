@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 John Harwell, All rights reserved.
 /*!
- * Brief one-line summary.
+ * Running external commands, honouring --dry-run.
  *
  * Longer description if needed.
  */

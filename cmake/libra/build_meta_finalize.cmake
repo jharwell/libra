@@ -1,10 +1,10 @@
 #
 # Copyright 2026 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier: MIT
+# SPDX-License-Identifier: MIT
 #
 
-#[[.rst
+#[[.rst:
 .. cmake:command:: _libra_configure_source_file_post
 
 Do the actual work of configuring a source file. This is separate from
@@ -27,26 +27,28 @@ This was done to avoid having to re-implement non-trivial chunks of CMake's
 genex parser so that we could extract genex-based compiler flags/options/etc
 from targets.
 
-Variables available to the template:
+Variables available to the template are those of
+:cmake:command:`libra_configure_source_file`. Two details of how they're
+computed here:
 
-- LIBRA_GIT_REV              - current git commit hash (or "N/A")
-- LIBRA_GIT_DIFF             - "+" if working tree is dirty, else ""
-- LIBRA_GIT_TAG              - current git tag (or "")
-- LIBRA_GIT_BRANCH           - current git branch
-- LIBRA_TARGET_FLAGS_COMPILE - space-separated compile options/definitions.
-  COMPILE_LANGUAGE and LINK_LANGUAGE genex wrappers are unwrapped — the flag
-  values are kept, the guards are dropped. This avoids the "written multiple
-  times with different content" error from file(GENERATE ...) and means the
-  string is usable directly without any genex evaluation.
-- LIBRA_TARGET_FLAGS_LINK    - space-separated link options. LINK_LANGUAGE
-  genex wrappers are likewise unwrapped — flag values kept, guards dropped.
+- :cmake:variable:`LIBRA_GIT_REV`, :cmake:variable:`LIBRA_GIT_TAG` and
+  :cmake:variable:`LIBRA_GIT_BRANCH` are ``N/A``, and
+  :cmake:variable:`LIBRA_GIT_DIFF` is empty, outside a git work tree.
+- :cmake:variable:`LIBRA_TARGET_FLAGS_COMPILE` and
+  :cmake:variable:`LIBRA_TARGET_FLAGS_LINK` are space-separated, with
+  ``COMPILE_LANGUAGE``/``LINK_LANGUAGE`` genex wrappers unwrapped: the flag
+  values are kept and the guards dropped. This avoids file(GENERATE)'s
+  "written multiple times with different content" error and makes the strings
+  usable without genex evaluation.
 ]]
 function(_libra_configure_source_file_post TARGET INFILE OUTFILE)
   # --------------------------------------------------------------------------
   # Git information
   # --------------------------------------------------------------------------
+  # Always ask about the project's own tree, wherever cmake was run from.
   execute_process(
     COMMAND git log --pretty=format:%H -n 1
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     OUTPUT_VARIABLE LIBRA_GIT_REV
     ERROR_QUIET)
 
@@ -62,14 +64,24 @@ function(_libra_configure_source_file_post TARGET INFILE OUTFILE)
     set(LIBRA_GIT_TAG "N/A")
     set(LIBRA_GIT_BRANCH "N/A")
   else()
-    execute_process(COMMAND bash -c "git diff --quiet --exit-code || echo +"
-                    OUTPUT_VARIABLE LIBRA_GIT_DIFF)
+    execute_process(
+      COMMAND git diff --quiet --exit-code
+      WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+      RESULT_VARIABLE _libra_git_dirty)
+    if(_libra_git_dirty EQUAL 1)
+      set(LIBRA_GIT_DIFF "+")
+    else()
+      set(LIBRA_GIT_DIFF "")
+    endif()
     execute_process(
       COMMAND git describe --exact-match --tags
+      WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
       OUTPUT_VARIABLE LIBRA_GIT_TAG
       ERROR_QUIET)
-    execute_process(COMMAND git rev-parse --abbrev-ref HEAD
-                    OUTPUT_VARIABLE LIBRA_GIT_BRANCH)
+    execute_process(
+      COMMAND git rev-parse --abbrev-ref HEAD
+      WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+      OUTPUT_VARIABLE LIBRA_GIT_BRANCH)
 
     string(STRIP "${LIBRA_GIT_REV}" LIBRA_GIT_REV)
     string(STRIP "${LIBRA_GIT_DIFF}" LIBRA_GIT_DIFF)
@@ -108,10 +120,18 @@ function(_libra_configure_source_file_post TARGET INFILE OUTFILE)
   # $<COMPILE_LANGUAGE:X> (bare/empty) — drop, nothing useful to embed.
   #
   # Everything else — keep as-is (plain flags, other genexes).
+  #
+  # Options that don't change the generated code (warnings, diagnostics
+  # formatting, optimisation remarks; see _libra_flag_affects_build) are left
+  # out: the point of the embedded string is what the binary was built with.
   macro(_libra_collect_compile _items)
     foreach(_item IN LISTS ${_items})
       string(STRIP "${_item}" _item)
       if(NOT _item)
+        continue()
+      endif()
+      _libra_flag_affects_build("${_item}" _libra_affects)
+      if(NOT _libra_affects)
         continue()
       endif()
       if(_item MATCHES "^[$][<][$][<]COMPILE_LANGUAGE:[^>]+[>]:(.+)[>]$")
@@ -149,7 +169,8 @@ function(_libra_configure_source_file_post TARGET INFILE OUTFILE)
   foreach(_flag IN LISTS CMAKE_CXX_FLAGS_${_build_type_upper}
                          CMAKE_C_FLAGS_${_build_type_upper})
     string(STRIP "${_flag}" _flag)
-    if(_flag)
+    _libra_flag_affects_build("${_flag}" _libra_affects)
+    if(_flag AND _libra_affects)
       list(APPEND _compile_parts "${_flag}")
     endif()
   endforeach()
@@ -187,6 +208,10 @@ function(_libra_configure_source_file_post TARGET INFILE OUTFILE)
     foreach(_opt IN LISTS _link_opts)
       string(STRIP "${_opt}" _opt)
       if(NOT _opt)
+        continue()
+      endif()
+      _libra_flag_affects_build("${_opt}" _libra_affects)
+      if(NOT _libra_affects)
         continue()
       endif()
       # Unwrap $<$<LINK_LANGUAGE:X>:flag> — capture the flag value after the
@@ -258,7 +283,13 @@ foreach(target ${_LIBRA_TARGETS})
   get_target_property(_imported ${target} IMPORTED)
   get_target_property(_target_dir ${target} SOURCE_DIR)
 
-  if(_imported OR NOT _target_dir MATCHES "^${CMAKE_CURRENT_SOURCE_DIR}")
+  # A target counts as this project's if it's defined in this source tree,
+  # subdirectories (and nested project()s) included. cmake_path compares path
+  # components, so regex characters in paths and sibling directories that
+  # share a prefix (src vs src2) are handled; a MATCHES regex was not.
+  cmake_path(IS_PREFIX CMAKE_CURRENT_SOURCE_DIR "${_target_dir}" NORMALIZE
+             _owned)
+  if(_imported OR NOT _owned)
     libra_message(
       STATUS
       "Skipping ${target} for source file configuration - not owned by ${PROJECT_NAME}"

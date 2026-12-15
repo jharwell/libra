@@ -5,7 +5,7 @@
  */
 
 // Imports
-use log::debug;
+use log::{debug, warn};
 
 use crate::cmake;
 use crate::preset;
@@ -73,7 +73,15 @@ pub struct DocsArgs {
 // ---------------------------------------------------------------------------
 // Private API
 // ---------------------------------------------------------------------------
-fn run_target(ctx: &runner::Context, args: &DocsArgs, target: &str) -> anyhow::Result<()> {
+/// Build `target`. When it's unavailable (tool not found) this is an error,
+/// unless `skip_unavailable`, in which case it warns and returns `Ok(false)`:
+/// the "run everything" forms do whatever the installed tools allow.
+fn run_target(
+    ctx: &runner::Context,
+    args: &DocsArgs,
+    target: &str,
+    skip_unavailable: bool,
+) -> anyhow::Result<bool> {
     preset::ensure_project_root(ctx)?;
     let preset = preset::resolve(ctx, Some("docs"))?;
     let bdir = cmake::ensure_binary_dir(&preset)?;
@@ -84,6 +92,10 @@ fn run_target(ctx: &runner::Context, args: &DocsArgs, target: &str) -> anyhow::R
         cmake::ensure_libra_feature_enabled(ctx, &preset, &bdir, "LIBRA_DOCS")?;
 
         match cmake::target_status(target, &preset, &bdir)? {
+            cmake::TargetStatus::Unavailable(reason) if skip_unavailable => {
+                warn!("Skipping docs target {}: unavailable ({})", target, reason);
+                return Ok(false);
+            }
             cmake::TargetStatus::Unavailable(reason) => {
                 anyhow::bail!("Docs target {} disabled (reason: {})", &target, reason);
             }
@@ -97,12 +109,16 @@ fn run_target(ctx: &runner::Context, args: &DocsArgs, target: &str) -> anyhow::R
         cmd = cmake::with_keep_going(cmd, &preset)?;
     }
     ctx.run(&mut cmd)?;
-    Ok(())
+    Ok(true)
 }
 
 fn run_build_all(ctx: &runner::Context, args: &DocsArgs) -> anyhow::Result<()> {
-    run_target(ctx, args, "apidoc")?;
-    run_target(ctx, args, "sphinxdoc")?;
+    let api = run_target(ctx, args, "apidoc", true)?;
+    let sphinx = run_target(ctx, args, "sphinxdoc", true)?;
+    anyhow::ensure!(
+        api || sphinx,
+        "No docs targets available (neither apidoc nor sphinxdoc); see 'clibra info'"
+    );
     Ok(())
 }
 
@@ -114,13 +130,21 @@ pub fn run(ctx: &runner::Context, args: DocsArgs) -> anyhow::Result<()> {
 
     match &args.command {
         DocsSubCommand::Build(build_args) => match &build_args.target {
-            Some(BuildTarget::Api) => run_target(ctx, &args, "apidoc")?,
-            Some(BuildTarget::Sphinx) => run_target(ctx, &args, "sphinxdoc")?,
+            Some(BuildTarget::Api) => {
+                run_target(ctx, &args, "apidoc", false)?;
+            }
+            Some(BuildTarget::Sphinx) => {
+                run_target(ctx, &args, "sphinxdoc", false)?;
+            }
             None => run_build_all(ctx, &args)?,
         },
         DocsSubCommand::Check(check_args) => match &check_args.kind {
-            CheckKind::Clang => run_target(ctx, &args, "apidoc-check-clang")?,
-            CheckKind::Doxygen => run_target(ctx, &args, "apidoc-check-doxygen")?,
+            CheckKind::Clang => {
+                run_target(ctx, &args, "apidoc-check-clang", false)?;
+            }
+            CheckKind::Doxygen => {
+                run_target(ctx, &args, "apidoc-check-doxygen", false)?;
+            }
         },
     }
 

@@ -57,7 +57,7 @@ function(_libra_analyze_build_fixeddb_for_target TARGET RET)
 endfunction()
 
 #[[.rst:
-.. cmake:command:: libra_analyze_build_adhocdb_for_target
+.. cmake:command:: _libra_analyze_clang_build_adhocdb_for_target
 
   Same as :cmake:command:`_libra_analyze_build_fixeddb_for_target`, but
   clang tools only. Instead of fixeddb, we build a set of ``--extra-arg`` arguments
@@ -69,7 +69,7 @@ endfunction()
   :param RET: Name of variable to set in parent scope with the args to add to
    the analysis tool.
 ]]
-function(libra_analyze_clang_build_adhocdb_for_target TARGET RET)
+function(_libra_analyze_clang_build_adhocdb_for_target TARGET RET)
   # Create a scratch interface target to force transitive resolution
   set(PROBE_TARGET _libra_probe_${TARGET})
   if(NOT TARGET ${PROBE_TARGET})
