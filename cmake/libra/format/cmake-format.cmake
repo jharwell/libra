@@ -1,14 +1,14 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 
 include(libra/messaging)
 include(libra/utils)
 
-#[[.rst
-.. cmake:command: _libra_register_cmake_format
+#[[.rst:
+.. cmake:command:: _libra_register_cmake_format
 
   Register cmake-format on a target in a specific mode for all configured source
   files.
@@ -48,10 +48,9 @@ function(_libra_register_cmake_format FMT_TARGET JOB)
   foreach(file ${ARGN})
 
     # We create one target per file we want to analyze so that we can do
-    # analysis in parallel if desired. Targets can't have '/' on '.' in their
-    # names, hence the replacements.
-    string(REPLACE "/" "_" file_target "${file}")
-    string(REPLACE "." "_" file_target "${file_target}")
+    # analysis in parallel if desired. See _libra_file_target_name for
+    # how the file becomes part of the target name.
+    _libra_file_target_name("${file}" file_target)
 
     add_custom_target(
       ${FMT_TARGET}-${file_target}
@@ -64,8 +63,8 @@ function(_libra_register_cmake_format FMT_TARGET JOB)
   endforeach()
 endfunction()
 
-#[[.rst
-.. cmake:command: _libra_register_formatter_cmake_format
+#[[.rst:
+.. cmake:command:: _libra_register_formatter_cmake_format
 
   Calls :cmake:command:`_libra_register_cmake_format` in FORMAT mode: apply
   formatting.
@@ -84,8 +83,8 @@ function(_libra_register_formatter_cmake_format PARENT_TARGET)
   list(POP_BACK CMAKE_MESSAGE_INDENT)
 endfunction()
 
-#[[.rst
-.. cmake:command: _libra_register_check_cmake_format
+#[[.rst:
+.. cmake:command:: _libra_register_check_cmake_format
 
   Calls :cmake:command:`_libra_register_cmake_format` in CHECK mode: check if
   files are conformant to the applied schema.

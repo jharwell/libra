@@ -56,18 +56,13 @@ libra_message(STATUS "This is LIBRA v${LIBRA_VERSION}")
 # Project Cmdline Configuration
 # ##############################################################################
 option(LIBRA_TESTS "Build tests." OFF)
-if(DEFINED LIBRA_CODE_COV)
-  libra_message(
-    WARNING "LIBRA_CODE_COV is deprecated, use LIBRA_COVERAGE instead. "
-    "LIBRA_CODE_COV will be removed in a future release.")
-  set(LIBRA_COVERAGE
-      ${LIBRA_CODE_COV}
-      CACHE BOOL "" FORCE)
-endif()
+# Removed names are an error rather than silently ignored (see
+# _libra_reject_removed_variable; checked again after project-local.cmake).
+_libra_reject_removed_variable(LIBRA_CODE_COV LIBRA_COVERAGE)
+_libra_reject_removed_variable(LIBRA_CODE_COV_NATIVE LIBRA_COVERAGE_NATIVE)
 option(LIBRA_COVERAGE "Compile with code coverage instrumentation" OFF)
 
 option(LIBRA_DOCS "Enable documentation build" OFF)
-option(LIBRA_ABI "Enable ABI checking build" OFF)
 option(
   LIBRA_VALGRIND_COMPAT
   "Disable some compiler instructions so 64-bit code can robustly be run under valgrind"
@@ -81,17 +76,22 @@ option(LIBRA_OPT_NO_GUARDS "Disable compiler function safety scaffolding" OFF)
 option(LIBRA_OPT_INLINE "Improve cross-{TU,shared lib} optimization" OFF)
 option(LIBRA_OPT_LINKER "Eliminate dead code at link time" OFF)
 option(LIBRA_OPT_REPORT "Emit-generated reports related to optimizations" OFF)
+option(LIBRA_OPT_FAST_MATH "Enable fast (non IEEE-754 compliant) math" OFF)
 option(LIBRA_NO_CCACHE "Disable usage of ccache, even if found" OFF)
 option(LIBRA_BUILD_PROF "Enable build profiling" OFF)
 option(LIBRA_GLOBAL_C_FLAGS "Should LIBRA set C flags globally?" OFF)
 option(LIBRA_GLOBAL_CXX_FLAGS "Should LIBRA set C++ flags globally" OFF)
 option(LIBRA_FPC_EXPORT "Should LIBRA_FPC be visible downstream?" OFF)
 option(LIBRA_ERL_EXPORT "Should LIBRA_ERL be visible downstream?" OFF)
+option(LIBRA_LINK_COMPDB
+       "Symlink compile_commands.json from the build dir into the source dir"
+       ON)
 
 # Library interface/ABI. These change what consumers link against, so they are
 # normally set once in project-local.cmake rather than toggled per build.
-_libra_migrate_variable(LIBRA_OPT_NO_EXCEPTIONS LIBRA_NO_EXCEPTIONS 0.13.19)
-_libra_migrate_variable(LIBRA_OPT_NO_RTTI LIBRA_NO_RTTI 0.13.19)
+_libra_reject_removed_variable(LIBRA_OPT_NO_EXCEPTIONS LIBRA_NO_EXCEPTIONS)
+_libra_reject_removed_variable(LIBRA_OPT_NO_RTTI LIBRA_NO_RTTI)
+_libra_reject_removed_variable(LIBRA_FORTIFY "")
 option(LIBRA_NO_EXCEPTIONS "Disable exceptions (C++ only)" OFF)
 option(LIBRA_NO_RTTI "Disable RTTI (C++ only)" OFF)
 option(LIBRA_GLOBAL_32BIT "Build everything 32 bit instead of platform native"
@@ -104,15 +104,6 @@ option(LIBRA_ABI "Enable ABI dump/check targets for shared libraries" OFF)
 option(LIBRA_NO_PACKAGING
        "Disable LIBRA's packaging capabilities for non-conan systems." OFF)
 
-if(DEFINED LIBRA_CODE_COV_NATIVE)
-  libra_message(
-    WARNING
-    "LIBRA_CODE_COV_NATIVE is deprecated, use LIBRA_COVERAGE_NATIVE instead. "
-    "LIBRA_CODE_COV_NATIVE will be removed in a future release.")
-  set(LIBRA_COVERAGE_NATIVE
-      ${LIBRA_CODE_COV_NATIVE}
-      CACHE BOOL "" FORCE)
-endif()
 option(LIBRA_COVERAGE_NATIVE
        "Should code coverage be emitted in the compiler's native format?" YES)
 option(LIBRA_USE_COMPDB "Should analysis tools use a compilation database?" YES)
@@ -132,7 +123,7 @@ set(LIBRA_PGO
 set(LIBRA_FPC
     "INHERIT"
     CACHE STRING
-          "{RETURN,ABORT,NONE,INHERIT} Function Predcondition Checking (FPC)")
+          "{RETURN,ABORT,NONE,INHERIT} Function Precondition Checking (FPC)")
 
 set(LIBRA_ERL
     "INHERIT"
@@ -143,15 +134,12 @@ set(LIBRA_ERL
 set(LIBRA_ABI_BASELINE_DIR
     "${PROJECT_SOURCE_DIR}/abi"
     CACHE STRING "The location of project ABI info")
-set(LIBRA_FORTIFY
-    ${LIBRA_FORTIFY_DEFAULT}
-    CACHE STRING "{NONE, STACK, SOURCE, ALL")
 set(LIBRA_SAN
     ${LIBRA_SAN_DEFAULT}
-    CACHE STRING "{NONE,MSAN,ASAN,SSAN,UBSAN,TSAN")
+    CACHE STRING "{NONE,MSAN,ASAN,SSAN,UBSAN,TSAN}")
 set(LIBRA_STDLIB
     ${LIBRA_STDLIB_DEFAULT}
-    CACHE STRING "{NONE, CXX, STDCXX")
+    CACHE STRING "{NONE, CXX, STDCXX}")
 
 # Unlike the MATCHER variables (which encode naming conventions and belong in
 # project-local.cmake), these control whether tests are registered with CTest
@@ -170,6 +158,26 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set(_LIBRA_TARGETS
       ""
       CACHE INTERNAL "List of target to apply LIBRA magic to" FORCE)
+endif()
+
+# Point <source>/compile_commands.json at this build's database, replacing any
+# existing link, so it follows the build dir configured last. A failure is only
+# a warning: it's a convenience for editors, not part of the build.
+if(PROJECT_IS_TOP_LEVEL
+   AND LIBRA_LINK_COMPDB
+   AND NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+  file(REMOVE ${CMAKE_SOURCE_DIR}/compile_commands.json)
+  file(
+    CREATE_LINK ${CMAKE_BINARY_DIR}/compile_commands.json
+    ${CMAKE_SOURCE_DIR}/compile_commands.json
+    RESULT _libra_compdb_result
+    SYMBOLIC)
+  if(NOT _libra_compdb_result EQUAL 0)
+    libra_message(
+      WARNING
+      "Could not link compile_commands.json into the source dir: ${_libra_compdb_result}"
+    )
+  endif()
 endif()
 
 # ##############################################################################
@@ -213,6 +221,7 @@ if(string_position GREATER -1)
   set(LIBRA_DRIVER "CONAN")
 endif()
 
+set(_LIBRA_CREATE_UNINSTALL NO)
 if("${LIBRA_DRIVER}" MATCHES "CONAN")
   libra_message(STATUS "Conan detected--using LIBRA_DRIVER=CONAN")
 
@@ -225,14 +234,17 @@ if("${LIBRA_DRIVER}" MATCHES "CONAN")
   endif()
 
 else()
-  if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT
-                                                            LIBRA_NO_PACKAGING)
-    include(libra/package/components)
-    include(libra/package/install)
-    include(libra/package/deploy)
-    include(libra/package/uninstall)
-  else()
-    libra_message(STATUS "Disable packaging capabilities by request")
+  if(PROJECT_IS_TOP_LEVEL)
+    if(NOT LIBRA_NO_PACKAGING)
+      include(libra/package/components)
+      include(libra/package/install)
+      include(libra/package/deploy)
+      # Created after project-local.cmake, so a project's own uninstall target
+      # takes precedence.
+      set(_LIBRA_CREATE_UNINSTALL YES)
+    else()
+      libra_message(STATUS "Disable packaging capabilities by request")
+    endif()
   endif()
 endif()
 
@@ -259,13 +271,15 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_BINDIR})
 # Project name is set via CMAKE_CURRENT_SOURCE_DIR to get the name of the
 # directory that LIBRA is used in, not the name of the directory where LIBRA
 # resides (which can be anywhere).
-if(NOT "${${PROJECT_NAME}_DIR}")
-  set(${PROJECT_NAME}_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-endif()
+#
+# <project>_DIR is kept for compatibility and is always the source dir. (It used
+# to be guarded by a test that was always true; a pre-set value can't be trusted
+# anyway, since <Pkg>_DIR is also find_package()'s config-dir variable.)
+set(${PROJECT_NAME}_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-set(${PROJECT_NAME}_SRC_PATH ${${PROJECT_NAME}_DIR}/src)
-set(${PROJECT_NAME}_INC_PATH ${${PROJECT_NAME}_DIR}/include)
-set(${PROJECT_NAME}_TESTS_PATH ${${PROJECT_NAME}_DIR}/tests)
+set(${PROJECT_NAME}_SRC_PATH ${CMAKE_CURRENT_SOURCE_DIR}/src)
+set(${PROJECT_NAME}_INC_PATH ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set(${PROJECT_NAME}_TESTS_PATH ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 
 # 2024-11-18 [JRH]: See the docs for the rationale behind using globbing in
 # LIBRA.
@@ -282,8 +296,16 @@ file(GLOB_RECURSE ${PROJECT_NAME}_C_TESTS_SRC ${${PROJECT_NAME}_TESTS_PATH}/*.c)
 file(GLOB_RECURSE ${PROJECT_NAME}_C_TESTS_HEADERS
      ${${PROJECT_NAME}_TESTS_PATH}/*.h)
 
-file(GLOB ${PROJECT_NAME}_CMAKE_SRC ${PROJECT_SOURCE_DIR}/CMakeLists.txt
-     ${PROJECT_SOURCE_DIR}/cmake/*.cmake)
+# The top-level CMakeLists.txt, anything under cmake/, and the CMakeLists.txt
+# files in src/ and tests/.
+file(GLOB ${PROJECT_NAME}_CMAKE_SRC ${PROJECT_SOURCE_DIR}/CMakeLists.txt)
+file(
+  GLOB_RECURSE
+  _libra_cmake_src_nested
+  ${PROJECT_SOURCE_DIR}/cmake/*.cmake
+  ${PROJECT_SOURCE_DIR}/src/CMakeLists.txt
+  ${PROJECT_SOURCE_DIR}/tests/CMakeLists.txt)
+list(APPEND ${PROJECT_NAME}_CMAKE_SRC ${_libra_cmake_src_nested})
 
 # Should not be needed because cmake-format picks up cmake files in the .conan2
 # directory when we use recursive globbing, but we specifically DON'T use that
@@ -305,9 +327,43 @@ set(${PROJECT_NAME}_SRC ${${PROJECT_NAME}_C_SRC} ${${PROJECT_NAME}_CXX_SRC})
 # Add project-local config.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/project-local.cmake)
 
-# Catch deprecated names set as normal variables in project-local.cmake.
-_libra_migrate_variable(LIBRA_OPT_NO_EXCEPTIONS LIBRA_NO_EXCEPTIONS 0.13.19)
-_libra_migrate_variable(LIBRA_OPT_NO_RTTI LIBRA_NO_RTTI 0.13.19)
+# Defaults for project-local variables that more than one module reads. Only
+# when undefined, so -D, a preset or project-local.cmake (even setting NO) wins.
+if(NOT DEFINED LIBRA_CLANG_TOOLS_USE_FIXED_DB)
+  set(LIBRA_CLANG_TOOLS_USE_FIXED_DB ${LIBRA_CLANG_TOOLS_USE_FIXED_DB_DEFAULT})
+endif()
+
+# Catch removed names set as normal variables in project-local.cmake.
+_libra_reject_removed_variable(LIBRA_OPT_NO_EXCEPTIONS LIBRA_NO_EXCEPTIONS)
+_libra_reject_removed_variable(LIBRA_OPT_NO_RTTI LIBRA_NO_RTTI)
+_libra_reject_removed_variable(LIBRA_CODE_COV LIBRA_COVERAGE)
+_libra_reject_removed_variable(LIBRA_CODE_COV_NATIVE LIBRA_COVERAGE_NATIVE)
+_libra_reject_removed_variable(LIBRA_FORTIFY "")
+
+if(_LIBRA_CREATE_UNINSTALL)
+  include(libra/package/uninstall)
+endif()
+
+# What tests, analysis, header stubs and negative tests use as "the project's
+# code".
+if(NOT DEFINED LIBRA_MAIN_TARGET)
+  set(LIBRA_MAIN_TARGET ${PROJECT_NAME})
+endif()
+set(_LIBRA_MAIN_USAGE "")
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  _libra_create_main_target()
+endif()
+
+# Analysis/stub language: C++ when the project enables it, else C (a C-only
+# project has no C++ sources to analyze).
+if(NOT LIBRA_ANALYSIS_LANGUAGE)
+  get_property(_libra_langs GLOBAL PROPERTY ENABLED_LANGUAGES)
+  if("CXX" IN_LIST _libra_langs)
+    set(LIBRA_ANALYSIS_LANGUAGE CXX)
+  else()
+    set(LIBRA_ANALYSIS_LANGUAGE C)
+  endif()
+endif()
 
 # ##############################################################################
 # Build/Compiler Configuration

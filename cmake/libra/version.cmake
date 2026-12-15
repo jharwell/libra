@@ -17,10 +17,10 @@ set(_LIBRA_VERSION_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
   Derive the project version from the current git state and expose it as
   CMake variables in the calling scope.
 
-  This function MUST be called before ``project()`` so that
+  This function MUST be called before :cmake:command:`project` so that
   :cmake:variable:`LIBRA_PROJECT_VERSION_NUMERIC` is available for
-  ``project(VERSION ...)``. Because it runs before ``libra/messaging`` is loaded
-  it uses plain ``message()`` internally rather than ``libra_message()``.
+  ``project(VERSION ...)``. It includes ``libra/messaging`` itself, so it can
+  report through ``libra_message()`` even this early.
 
   Version is resolved through a four-tier priority chain (exact tag ->
   untagged commit annotated via ``git describe`` -> baked ``self.cmake``
@@ -29,7 +29,7 @@ set(_LIBRA_VERSION_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
   strings; this docstring intentionally does not restate it to avoid drift.
 
   Git is run in the calling project's source directory
-  (``CMAKE_CURRENT_SOURCE_DIR``), never in LIBRA's. The baked ``self.cmake``
+  (:cmake:variable:`CMAKE_CURRENT_SOURCE_DIR`), never in LIBRA's. The baked ``self.cmake``
   tier applies only when the calling project *is* LIBRA; any other project
   without git gets ``0.0.0`` rather than LIBRA's version.
 
@@ -67,7 +67,7 @@ set(_LIBRA_VERSION_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
   .. NOTE::
      :cmake:variable:`LIBRA_PROJECT_VERSION_NUMERIC` maps to CMake's
-     :cmake:variable:`PROJECT_VERSION` after the ``project()`` call, which also
+     :cmake:variable:`PROJECT_VERSION` after the :cmake:command:`project` call, which also
      sets the standard :cmake:variable:`PROJECT_VERSION_MAJOR`,
      :cmake:variable:`PROJECT_VERSION_MINOR`, and
      :cmake:variable:`PROJECT_VERSION_PATCH` components.
@@ -85,7 +85,7 @@ function(libra_extract_version)
 
   # Tiers 1-2: git, in the PROJECT's directory. No toplevel requirement: a
   # project's CMakeLists.txt may live in a subdirectory of its repo.
-  _libra_resolve_from_git("${_dir}" FALSE TRUE _v)
+  _libra_resolve_from_git("${_dir}" FALSE _v)
 
   # Tier 3: baked self.cmake -- LIBRA only.
   if(NOT _v_full AND _dir STREQUAL _libra_root)

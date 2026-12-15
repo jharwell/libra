@@ -24,26 +24,27 @@ after.
 ``--open`` opens the generated ``index.html`` in the system browser after
 a successful ``--html`` run (ignored under ``--dry-run``).
 
-.. note::
-
-   Unlike most other subcommands, ``clibra coverage`` reconfigures only
-   when ``--reconfigure`` is passed. ``--fresh`` selects a fresh
-   reconfigure but has no effect on its own — pair it with
-   ``--reconfigure``.
+Like the other subcommands, ``clibra coverage`` configures when the build
+directory doesn't exist yet, and reconfigures when ``--reconfigure`` or
+``--fresh`` is given.
 
 CMake equivalent
 ----------------
 
-``clibra coverage --html`` discovers the first available HTML-generating
-target from the ordered list ``[gcovr-report, llvm-report]`` by querying
-target availability. ``--check`` uses ``gcovr-check`` directly.
+``--html`` takes the report builder as an optional value: ``--html`` or
+``--html=gcovr`` builds ``gcovr-report``, ``--html=lcov`` builds
+``lcov-report``, and ``--html=llvm`` builds ``llvm-report``. With Clang's
+native coverage format, pass ``--html=llvm``. ``--check`` uses ``gcovr-check``.
 
 .. code-block:: bash
 
-   # HTML report (gcovr)
+   # --html / --html=gcovr
    cmake --build --preset <name> --target gcovr-report
 
-   # HTML report (llvm-cov, used if gcovr-report unavailable)
+   # --html=lcov
+   cmake --build --preset <name> --target lcov-report
+
+   # --html=llvm
    cmake --build --preset <name> --target llvm-report
 
    # Threshold check
@@ -53,7 +54,7 @@ Coverage thresholds are configured via :cmake:variable:`LIBRA_GCOVR_LINES_THRESH
 :cmake:variable:`LIBRA_GCOVR_FUNCTIONS_THRESH`,
 :cmake:variable:`LIBRA_GCOVR_BRANCHES_THRESH`, and
 :cmake:variable:`LIBRA_GCOVR_DECISIONS_THRESH`. See
-:ref:`usage/build-time/sw-eng` for the full target reference.
+:ref:`reference/targets/coverage` for the full target reference.
 
 Flag reference
 --------------

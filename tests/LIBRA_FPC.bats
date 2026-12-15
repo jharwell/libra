@@ -95,3 +95,22 @@ setup() {
 
     assert_cache_value "$test_dir" "LIBRA_FPC" "RETURN"
 }
+
+# ==============================================================================
+# Validation
+# ==============================================================================
+
+@test "FPC: unknown value is rejected at configure time" {
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_FPC=BOGUS
+    assert_failure
+    assert_output --partial "LIBRA_FPC="
+}
+
+@test "FPC: a near-miss value is rejected, not mapped to a substring" {
+    # "NOABORT" contains "ABORT".
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_FPC=NOABORT
+    assert_failure
+    assert_output --partial "LIBRA_FPC="
+}

@@ -12,10 +12,11 @@ layout.
 
    clibra doctor
 
-Run this before starting a new project or after setting up a new
-machine. It checks every tool LIBRA can use, reports which are missing
-or below the minimum version, and validates that the project layout
-follows the expected conventions.
+Run this from a project root (it needs ``CMakeLists.txt`` and a presets
+file there; for a new project, run ``clibra init`` first) after setting up
+a new machine or project. It checks every tool LIBRA can use, reports
+which are missing or below the minimum version, and validates that the
+project layout follows the expected conventions.
 
 Output
 ------

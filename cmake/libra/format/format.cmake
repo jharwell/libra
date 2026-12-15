@@ -1,7 +1,7 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 include(libra/format/clang-format)
 include(libra/format/cmake-format)
@@ -22,17 +22,16 @@ function(_libra_find_formatting_tools)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
   # clang-format
+  # The unversioned name first: it's normally the newest. Versioned
+  # names are fallbacks for installs that only provide those.
   find_program(
     clang_format_EXECUTABLE
-    NAMES clang-format-21
+    NAMES clang-format
+          clang-format-21
           clang-format-20
           clang-format-19
           clang-format-18
           clang-format-17
-          clang-format-16
-          clang-format-15
-          clang-format-14
-          clang-format
     PATHS "${clang_format_DIR}")
 
   if(NOT clang_format_EXECUTABLE)

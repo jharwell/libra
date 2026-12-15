@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 John Harwell, All rights reserved.
 /*!
- * Implementation of the info command.
+ * Implementation of the generate command.
  */
 
 // Imports
@@ -59,7 +59,7 @@ pub fn run(args: GenerateArgs) -> anyhow::Result<()> {
         match &args.subcommand {
             None => {
                 // Full reference
-                clap_markdown::help_markdown_command(&cmd);
+                print!("{}", clap_markdown::help_markdown_command(&cmd));
             }
             Some(name) => {
                 let mut cmd = Cli::command();
@@ -68,11 +68,6 @@ pub fn run(args: GenerateArgs) -> anyhow::Result<()> {
                     .get_subcommands()
                     .find(|s| s.get_name() == name.as_str())
                     .ok_or_else(|| anyhow::anyhow!("unknown subcommand: {}", name))?;
-                eprintln!("name: {}", sub.get_name());
-                eprintln!("about: {:?}", sub.get_about());
-                eprintln!("args: {:?}", sub.get_arguments().count());
-                eprintln!("subcommands: {:?}", sub.get_subcommands().count());
-
                 print!("{}", clap_markdown::help_markdown_command(sub));
             }
         }

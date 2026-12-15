@@ -34,7 +34,8 @@ For the variable reference, see :cmake:variable:`LIBRA_PGO` in
          "inherits": "base",
          "cacheVariables": {
            "CMAKE_BUILD_TYPE": "Release",
-           "LIBRA_PGO": "USE"
+           "LIBRA_PGO": "USE",
+           "LIBRA_PGO_PROFILE_PATH": "${sourceDir}/build/pgo-gen/pgo"
          }
        }
      ],
@@ -48,7 +49,8 @@ For the variable reference, see :cmake:variable:`LIBRA_PGO` in
 ==================================
 
 Build the instrumented binary and run it with a representative
-workload. The workload should cover the hot paths you want the
+workload. Profiles go to ``pgo/`` in the GEN build directory
+(``build/pgo-gen/pgo/`` here), wherever the binary is run from. The workload should cover the hot paths you want the
 compiler to optimise — typically your benchmarks or a realistic
 subset of your test suite.
 
@@ -73,23 +75,19 @@ subset of your test suite.
 ====================================
 
 GCC writes ``.gcda`` files directly in a form the USE phase can read.
-Clang writes ``.profraw`` files that must be merged first:
+Clang writes ``.profraw`` files that must be merged into
+``default.profdata`` in the same directory, which is the file the USE phase
+reads:
 
 .. code-block:: bash
 
    # Clang / Intel LLVM only
    llvm-profdata merge \
-     -output=build/pgo-gen/default.profdata \
-     build/pgo-gen/default*.profraw
+     -output=build/pgo-gen/pgo/default.profdata \
+     build/pgo-gen/pgo/*.profraw
 
-If you have multiple ``.profraw`` files from different runs, merge
-them all to produce a single ``.profdata``:
-
-.. code-block:: bash
-
-   llvm-profdata merge \
-     -output=build/pgo-gen/merged.profdata \
-     build/pgo-gen/*.profraw
+Profiles from several runs all land in ``build/pgo-gen/pgo/``, and the
+command above merges them all.
 
 4. USE phase — build the optimised binary
 ==========================================
@@ -109,17 +107,9 @@ them all to produce a single ``.profdata``:
          cmake --preset pgo-use
          cmake --build --preset pgo-use
 
-The compiler reads the profile data from the GEN build directory
-automatically (LIBRA passes the correct ``-fprofile-use=`` path). The
-resulting binary in ``build/pgo-use/`` is tuned to the workload you
-ran in the GEN phase.
-
-.. note::
-
-   For Clang, LIBRA passes ``-fprofile-use=build/pgo-gen/default.profdata``
-   by default. If you merged to a different path, set
-   :cmake:variable:`LIBRA_PGO_PROFILE_PATH` in your ``pgo-use`` preset's
-   ``cacheVariables``.
+The ``pgo-use`` preset's :cmake:variable:`LIBRA_PGO_PROFILE_PATH` points
+at the GEN build's profile directory. The resulting binary in
+``build/pgo-use/`` is tuned to the workload you ran in the GEN phase.
 
 5. Verify the improvement
 ==========================
@@ -141,10 +131,9 @@ Common issues
 =============
 
 **"Profile data not found" during USE phase**
-   The compiler looks for profile data relative to the build directory.
-   Make sure the GEN binary was run from or wrote data to the expected
-   location. For Clang, verify the ``.profdata`` file exists at
-   ``build/pgo-gen/default.profdata``.
+   Check that :cmake:variable:`LIBRA_PGO_PROFILE_PATH` names the GEN build's
+   ``pgo/`` directory, that the GEN binary was run, and, for Clang, that
+   ``default.profdata`` was merged into that directory.
 
 **"Profile data out of date" warnings**
    The source changed between the GEN and USE builds. The compiler

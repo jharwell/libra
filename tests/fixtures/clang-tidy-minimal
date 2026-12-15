@@ -1,0 +1,4 @@
+---
+# Minimal clang-tidy configuration for LIBRA's test-suite. LIBRA passes
+# --checks on the command line, so only the error policy matters here.
+WarningsAsErrors: ''

@@ -182,3 +182,60 @@ print(json.dumps(d))
     run_clibra test --preset no_such_preset_xyzzy
     assert_failure
 }
+
+# ==============================================================================
+# --valgrind policies and --verbose
+# ==============================================================================
+
+# Usage: _valgrind_opts POLICY  -> prints the MemoryCheckCommandOptions value
+_valgrind_opts() {
+    run_clibra --dry-run --preset debug test "--valgrind=$1"
+    assert_success
+    grep -o 'MemoryCheckCommandOptions=[^+]*' <<< "$output" | head -1
+}
+
+@test "TEST: bare --valgrind means strict" {
+    run_clibra --dry-run --preset debug test --valgrind
+    assert_success
+    assert_output --partial "--errors-for-leak-kinds=all"
+    assert_output --partial "--error-exitcode=1"
+}
+
+@test "TEST: --valgrind=report never fails on findings" {
+    run _valgrind_opts report
+    assert_output --partial "--errors-for-leak-kinds=none"
+    refute_output --partial "--error-exitcode"
+}
+
+@test "TEST: --valgrind=errors fails on errors, not leaks" {
+    run _valgrind_opts errors
+    assert_output --partial "--errors-for-leak-kinds=none"
+    assert_output --partial "--error-exitcode=1"
+}
+
+@test "TEST: --valgrind=definite fails on definite and indirect leaks" {
+    run _valgrind_opts definite
+    assert_output --partial "--errors-for-leak-kinds=definite,indirect "
+}
+
+@test "TEST: --valgrind=leaks adds possible leaks" {
+    run _valgrind_opts leaks
+    assert_output --partial "--errors-for-leak-kinds=definite,indirect,possible"
+}
+
+@test "TEST: --valgrind=strict fails on all leak kinds" {
+    run _valgrind_opts strict
+    assert_output --partial "--errors-for-leak-kinds=all"
+}
+
+@test "TEST: --valgrind with an unknown policy is rejected" {
+    run_clibra --dry-run --preset debug test --valgrind=bogus
+    assert_failure
+}
+
+@test "TEST: --verbose is forwarded to build and ctest" {
+    run_clibra --dry-run --preset debug test --verbose
+    assert_success
+    assert_output --regexp "cmake --build .*--verbose"
+    assert_output --regexp "ctest .*--verbose"
+}

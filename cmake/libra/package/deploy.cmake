@@ -7,6 +7,7 @@
 # Custom messaging
 # ##############################################################################
 include(libra/messaging)
+include(libra/package/deploy-impl)
 
 #[[.rst:
 .. cmake:command:: libra_configure_cpack
@@ -87,13 +88,27 @@ macro(
     endif()
   endforeach()
 
-  # Find common package files
-  file(GLOB LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE*")
-  file(GLOB README "${CMAKE_CURRENT_SOURCE_DIR}/README*")
+  # Find common package files. A glob can match several files (LICENSE and
+  # LICENSE.md, say), and CPACK_RESOURCE_FILE_* take exactly one, so use the
+  # first match.
+  file(GLOB _libra_cpack_licenses "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE*"
+       "${CMAKE_CURRENT_SOURCE_DIR}/COPYING*")
+  file(GLOB _libra_cpack_readmes "${CMAKE_CURRENT_SOURCE_DIR}/README*")
+  list(SORT _libra_cpack_licenses)
+  list(SORT _libra_cpack_readmes)
+  set(LICENSE "")
+  set(README "")
+  if(_libra_cpack_licenses)
+    list(GET _libra_cpack_licenses 0 LICENSE)
+  endif()
+  if(_libra_cpack_readmes)
+    list(GET _libra_cpack_readmes 0 README)
+  endif()
 
   if(NOT LICENSE)
     libra_message(
-      WARNING "libra_configure_cpack: No LICENSE file found (tried LICENSE*)\n"
+      WARNING
+      "libra_configure_cpack: No LICENSE file found (tried LICENSE*, COPYING*)\n"
       "  A LICENSE file is recommended for package generation")
   endif()
   if(NOT README)
@@ -102,189 +117,107 @@ macro(
       "  A README file is recommended for package generation.")
   endif()
 
+  # Every setting below is a default: a CPACK_* variable already set by the
+  # caller is left alone, since include(CPack) at the end would otherwise
+  # package whatever LIBRA picked. Only settings that differ from CPack's own
+  # defaults, or that come from this function's arguments, are set; CPack fills
+  # in the rest (package name and version from the project, DEB
+  # section/priority/description, RPM release/vendor/summary, ...).
+
   # ============================================================================
   # Common CPack settings (all generators)
   # ============================================================================
-  set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
-  set(CPACK_PACKAGE_VENDOR "${VENDOR}")
-  set(CPACK_PACKAGE_CONTACT "${CONTACT}")
-  set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${SUMMARY}")
-  set(CPACK_PACKAGE_DESCRIPTION "${DESCRIPTION}")
-  set(CPACK_PACKAGE_HOMEPAGE_URL "${HOMEPAGE}")
-
-  # Version information
-  set(CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
-  set(CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})
-  set(CPACK_PACKAGE_VERSION_PATCH ${PROJECT_VERSION_PATCH})
-  set(CPACK_PACKAGE_VERSION
-      "${CPACK_PACKAGE_VERSION_MAJOR}.${CPACK_PACKAGE_VERSION_MINOR}.${CPACK_PACKAGE_VERSION_PATCH}"
-  )
+  _libra_cpack_default(CPACK_PACKAGE_VENDOR "${VENDOR}")
+  _libra_cpack_default(CPACK_PACKAGE_CONTACT "${CONTACT}")
+  _libra_cpack_default(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${SUMMARY}")
+  _libra_cpack_default(CPACK_PACKAGE_DESCRIPTION "${DESCRIPTION}")
+  _libra_cpack_default(CPACK_PACKAGE_HOMEPAGE_URL "${HOMEPAGE}")
 
   # Resource files
   if(LICENSE)
-    set(CPACK_RESOURCE_FILE_LICENSE "${LICENSE}")
+    _libra_cpack_default(CPACK_RESOURCE_FILE_LICENSE "${LICENSE}")
   endif()
   if(README)
-    set(CPACK_RESOURCE_FILE_README "${README}")
-  endif()
-
-  # Install directory
-  if(NOT CPACK_PACKAGE_INSTALL_DIRECTORY)
-    set(CPACK_PACKAGE_INSTALL_DIRECTORY ${CMAKE_INSTALL_PREFIX})
-    libra_message(
-      STATUS
-      "CPACK_PACKAGE_INSTALL_DIRECTORY not set - using CMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}"
-    )
+    _libra_cpack_default(CPACK_RESOURCE_FILE_README "${README}")
   endif()
 
   # Set generators
-  set(CPACK_GENERATOR "${GENERATORS}")
+  _libra_cpack_default(CPACK_GENERATOR "${GENERATORS}")
 
   # Default directory permissions (quiets lintian/rpmlint warnings)
-  set(CPACK_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
-      OWNER_READ
-      OWNER_WRITE
-      OWNER_EXECUTE
-      GROUP_READ
-      GROUP_EXECUTE
-      WORLD_READ
-      WORLD_EXECUTE)
+  _libra_cpack_default(
+    CPACK_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
+    OWNER_READ
+    OWNER_WRITE
+    OWNER_EXECUTE
+    GROUP_READ
+    GROUP_EXECUTE
+    WORLD_READ
+    WORLD_EXECUTE)
 
   # ============================================================================
   # DEB-specific settings
   # ============================================================================
-  if("${GENERATORS}" MATCHES "DEB")
+  if("DEB" IN_LIST CPACK_GENERATOR)
     libra_message(STATUS
                   "Configuring DEB package generator for ${PROJECT_NAME}")
 
     # Use default naming (includes architecture)
-    set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+    _libra_cpack_default(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 
     # Automatic dependency detection
-    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-    set(CPACK_DEBIAN_PACKAGE_GENERATE_SHLIBS ON)
-
-    # Enable debug output for troubleshooting
-    set(CPACK_DEBIAN_PACKAGE_DEBUG ON)
+    _libra_cpack_default(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    _libra_cpack_default(CPACK_DEBIAN_PACKAGE_GENERATE_SHLIBS ON)
 
     # Strict permission checking for control files
-    set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
-
-    # Package section (optional, but recommended)
-    if(NOT CPACK_DEBIAN_PACKAGE_SECTION)
-      set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
-    endif()
-
-    # Priority (optional)
-    if(NOT CPACK_DEBIAN_PACKAGE_PRIORITY)
-      set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
-    endif()
-
-    # Architecture (auto-detected if not specified)
-    # set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "amd64")
-
-    # Ensure description propagates correctly
-    set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
-    set(CPACK_DEBIAN_PACKAGE_SUMMARY "${CPACK_PACKAGE_DESCRIPTION_SUMMARY}")
-
-    libra_message(
-      STATUS
-      "  DEB: Section=${CPACK_DEBIAN_PACKAGE_SECTION}, Priority=${CPACK_DEBIAN_PACKAGE_PRIORITY}"
-    )
+    _libra_cpack_default(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
   endif()
 
   # ============================================================================
   # RPM-specific settings
   # ============================================================================
-  if("${GENERATORS}" MATCHES "RPM")
+  if("RPM" IN_LIST CPACK_GENERATOR)
     libra_message(STATUS
                   "Configuring RPM package generator for ${PROJECT_NAME}")
 
     # Use default naming (includes version, release, architecture)
-    set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+    _libra_cpack_default(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 
     # Package group (required for older RPM versions)
-    if(NOT CPACK_RPM_PACKAGE_GROUP)
-      set(CPACK_RPM_PACKAGE_GROUP "Development/Libraries")
-    endif()
+    _libra_cpack_default(CPACK_RPM_PACKAGE_GROUP "Development/Libraries")
 
     # License (required for RPM)
     if(NOT CPACK_RPM_PACKAGE_LICENSE)
-      # Try to detect license type from LICENSE file
-      if(LICENSE)
-        file(READ "${LICENSE}" LICENSE_CONTENT LIMIT 200)
-        if(LICENSE_CONTENT MATCHES "MIT")
-          set(CPACK_RPM_PACKAGE_LICENSE "MIT")
-        elseif(LICENSE_CONTENT MATCHES "Apache")
-          set(CPACK_RPM_PACKAGE_LICENSE "ASL 2.0")
-        elseif(LICENSE_CONTENT MATCHES "GPL")
-          set(CPACK_RPM_PACKAGE_LICENSE "GPLv3+")
-        elseif(LICENSE_CONTENT MATCHES "BSD")
-          set(CPACK_RPM_PACKAGE_LICENSE "BSD")
-        else()
-          set(CPACK_RPM_PACKAGE_LICENSE "Unknown")
-          libra_message(
-            WARNING
-            "libra_configure_cpack: Could not detect license type from LICENSE file\n"
-            "  Set CPACK_RPM_PACKAGE_LICENSE manually before calling this function"
-          )
-        endif()
-      else()
-        set(CPACK_RPM_PACKAGE_LICENSE "Unknown")
+      _libra_cpack_detect_license("${LICENSE}" CPACK_RPM_PACKAGE_LICENSE)
+      if(CPACK_RPM_PACKAGE_LICENSE STREQUAL "Unknown")
         libra_message(
           WARNING
-          "libra_configure_cpack: No LICENSE file found\n"
+          "libra_configure_cpack: Could not detect license type from LICENSE file\n"
           "  Set CPACK_RPM_PACKAGE_LICENSE manually before calling this function"
         )
       endif()
     endif()
 
-    # Release number (defaults to 1)
-    if(NOT CPACK_RPM_PACKAGE_RELEASE)
-      set(CPACK_RPM_PACKAGE_RELEASE "1")
-    endif()
+    # Don't let the package own /usr/local directories (CPack already excludes
+    # /usr, /usr/bin, /usr/lib, ...).
+    _libra_cpack_default(
+      CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+      /usr/local
+      /usr/local/bin
+      /usr/local/lib
+      /usr/local/lib64
+      /usr/local/include)
 
-    # Make package relocatable (allows installation to different prefixes)
-    set(CPACK_RPM_PACKAGE_RELOCATABLE ON)
-
-    # Automatic dependency detection
-    set(CPACK_RPM_PACKAGE_AUTOREQ ON)
-    set(CPACK_RPM_PACKAGE_AUTOPROV ON)
-
-    # Exclude standard system directories from package (prevents conflicts)
-    set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
-        /usr
-        /usr/bin
-        /usr/lib
-        /usr/lib64
-        /usr/include
-        /usr/local
-        /usr/local/bin
-        /usr/local/lib
-        /usr/local/lib64
-        /usr/local/include
-        /usr/share)
-
-    # Architecture (auto-detected if not specified)
-    # set(CPACK_RPM_PACKAGE_ARCHITECTURE "x86_64")
-
-    # URL
-    set(CPACK_RPM_PACKAGE_URL "${HOMEPAGE}")
-
-    # Vendor
-    set(CPACK_RPM_PACKAGE_VENDOR "${VENDOR}")
-
-    # Ensure description propagates correctly (CPACK_PACKAGE_DESCRIPTION is not
-    # always respected by RPM generator)
-    set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
-    set(CPACK_RPM_PACKAGE_SUMMARY "${CPACK_PACKAGE_DESCRIPTION_SUMMARY}")
-
-    # Debug package (optional - creates separate debug symbols package)
-    # set(CPACK_RPM_DEBUGINFO_PACKAGE ON)
+    # CPack's defaults come from project(HOMEPAGE_URL) and
+    # CPACK_PACKAGE_DESCRIPTION_FILE, not from this function's HOMEPAGE and
+    # DESCRIPTION.
+    _libra_cpack_default(CPACK_RPM_PACKAGE_URL "${HOMEPAGE}")
+    _libra_cpack_default(CPACK_RPM_PACKAGE_DESCRIPTION
+                         "${CPACK_PACKAGE_DESCRIPTION}")
 
     libra_message(
       STATUS
-      "  RPM: Group=${CPACK_RPM_PACKAGE_GROUP}, License=${CPACK_RPM_PACKAGE_LICENSE}, Release=${CPACK_RPM_PACKAGE_RELEASE}"
+      "  RPM: Group=${CPACK_RPM_PACKAGE_GROUP}, License=${CPACK_RPM_PACKAGE_LICENSE}"
     )
   endif()
 

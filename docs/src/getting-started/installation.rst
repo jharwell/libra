@@ -10,8 +10,14 @@ Supported platforms
 ===================
 
 - **Linux** — primary target (Ubuntu 20.04+, RHEL 8+, Arch, Fedora, Debian)
-- **macOS** — supported with Homebrew compilers (Clang or GCC via Homebrew)
 - **WSL** — works via Windows Subsystem for Linux
+- **macOS** — the core build works with Homebrew compilers (Clang or GCC),
+  but LIBRA's test suite doesn't run on macOS, and these features need GNU
+  ld or ELF, so they don't work with Apple's linker:
+
+  - :cmake:variable:`LIBRA_OPT_LINKER` (``-Wl,--gc-sections``);
+  - :cmake:variable:`LIBRA_NO_UNDEFINED` (``-Wl,-z,defs``);
+  - :cmake:variable:`LIBRA_ABI` (libabigail reads ELF only).
 
 .. warning::
 
@@ -41,7 +47,8 @@ Required tools
 
    * - **Python**
      - any recent
-     - Required by some analysis tools (cppcheck, cmake-format).
+     - Needed only for the Python-based tools: gcovr, cmake-format and
+       Sphinx.
 
    * - A C/C++ compiler
      - see below
@@ -84,12 +91,15 @@ LIBRA provides a unified interface across three compiler families:
 
 .. warning::
 
-   Always use matching C and C++ compilers from the same vendor:
+   Use matching C and C++ compilers from the same vendor:
+   ``gcc`` + ``g++``, ``clang`` + ``clang++``, or ``icx`` + ``icpx``.
 
-   - **Correct**: ``gcc`` + ``g++``, ``clang`` + ``clang++``, ``icx`` + ``icpx``
-   - **Incorrect**: ``gcc`` + ``clang++``, ``icx`` + ``g++``
-
-   Mixing compiler vendors causes ABI incompatibilities and linking errors.
+   LIBRA chooses flags per compiler family, not per language. If the C and
+   C++ compilers come from different vendors, LIBRA loads both families'
+   settings, and one language can get flags meant for the other compiler.
+   (GCC and Clang share an ABI on Linux, so linking objects from both
+   usually works; it's the flags that are the problem.) LIBRA doesn't test
+   mixed setups.
 
 Optional tools
 ==============

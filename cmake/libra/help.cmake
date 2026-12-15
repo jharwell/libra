@@ -26,14 +26,20 @@ file(WRITE "${CMAKE_BINARY_DIR}/libra_targets.cmake" "")
   Resolve the availability of a custom target and produce a human-readable
   reason string for display in the help table and ``libra_targets.json``.
 
-  Availability is determined by two independent gates applied in order:
+  Availability is determined by three gates applied in order:
 
   1. **Option gate** -- every option in ``_option_names`` must be ``ON``.  If
      any are ``OFF`` the target is unavailable regardless of the tool state.
 
-  2. **Tool gate** -- when all options are ``ON``, the resolved value of
-     ``_tool_var`` must be non-empty (i.e. the tool was found by
-     ``find_program`` / ``find_package``).
+  2. **Configuration gate** -- if ``_unavailable`` is non-empty, the target
+     doesn't apply to this configuration (e.g. GCC coverage targets when
+     llvm-cov coverage is in use), and ``_unavailable`` is the reason.
+
+  3. **Tool gate** -- when all options are ``ON``, the resolved value of every
+     variable in ``_tool_vars`` must be a found path (i.e. the tool was found
+     by :cmake:command:`find_program` / :cmake:command:`find_package`). The
+     reason names each missing tool, e.g. ``genhtml not found`` or
+     ``lcov, genhtml not found``.
 
   The ``unavailable_reason`` string always lists **all** gating options with
   their current values (e.g. ``LIBRA_ANALYSIS=OFF``) so the user sees the complete
@@ -45,9 +51,12 @@ file(WRITE "${CMAKE_BINARY_DIR}/libra_targets.cmake" "")
    e.g. ``"LIBRA_ANALYSIS;LIBRA_CLANG_TIDY_CATEGORIES"``.  All must be ``ON``
    for the target to be considered available.
 
-  :param _tool_var: Name of the CMake variable that holds the resolved tool
-   path (e.g. ``clang_tidy_EXECUTABLE``), or the literal string ``NONE`` when
+  :param _tool_vars: Names of the CMake variables that hold the resolved tool
+   paths (e.g. ``clang_tidy_EXECUTABLE``), or the literal string ``NONE`` when
    no tool check is required.
+
+  :param _unavailable: Why the target doesn't apply to this configuration, or
+   empty if it does.
 
   :param _out_avail: Name of the variable in the caller's scope that receives
    ``ON`` or ``OFF``.
@@ -58,7 +67,8 @@ file(WRITE "${CMAKE_BINARY_DIR}/libra_targets.cmake" "")
 function(
   _libra_help_resolve_status
   _option_names
-  _tool_var
+  _tool_vars
+  _unavailable
   _out_avail
   _out_reason)
 
@@ -95,33 +105,44 @@ function(
     return()
   endif()
 
-  # All options ON -- check the tool
-  if(NOT _tool_var STREQUAL "NONE")
-    if(_tool_var STREQUAL "LIBRA_SPHINXDOC_COMMAND")
+  if(_unavailable)
+    set(${_out_avail}
+        OFF
+        PARENT_SCOPE)
+    set(${_out_reason}
+        "${_unavailable}"
+        PARENT_SCOPE)
+    return()
+  endif()
+
+  # All options ON -- check the tools, naming every one that's missing.
+  set(_missing "")
+  if(NOT _tool_vars STREQUAL "NONE")
+    foreach(_tool_var IN LISTS _tool_vars)
       set(_rstat_tool "${${_tool_var}}")
-      string(TOLOWER "${_tool_var}" _rstat_tool_name)
-    else()
-      set(_rstat_tool "${${_tool_var}}")
-      string(REPLACE "_EXECUTABLE" "" _rstat_tool_name "${_tool_var}")
-      string(REPLACE "_TOOL" "" _rstat_tool_name "${_rstat_tool_name}")
-      string(REPLACE "_" "-" _rstat_tool_name "${_rstat_tool_name}")
-      string(TOLOWER "${_rstat_tool_name}" _rstat_tool_name)
-    endif()
-    if(NOT _rstat_tool)
-      set(${_out_avail}
-          OFF
-          PARENT_SCOPE)
-      set(${_out_reason}
-          "${_rstat_tool_name} not found"
-          PARENT_SCOPE)
-    else()
-      set(${_out_avail}
-          ON
-          PARENT_SCOPE)
-      set(${_out_reason}
-          ""
-          PARENT_SCOPE)
-    endif()
+      if(_rstat_tool)
+        continue()
+      endif()
+      if(_tool_var STREQUAL "LIBRA_SPHINXDOC_COMMAND")
+        string(TOLOWER "${_tool_var}" _rstat_tool_name)
+      else()
+        string(REPLACE "_EXECUTABLE" "" _rstat_tool_name "${_tool_var}")
+        string(REPLACE "_TOOL" "" _rstat_tool_name "${_rstat_tool_name}")
+        string(REPLACE "_" "-" _rstat_tool_name "${_rstat_tool_name}")
+        string(TOLOWER "${_rstat_tool_name}" _rstat_tool_name)
+      endif()
+      list(APPEND _missing "${_rstat_tool_name}")
+    endforeach()
+  endif()
+
+  if(_missing)
+    list(JOIN _missing ", " _missing)
+    set(${_out_avail}
+        OFF
+        PARENT_SCOPE)
+    set(${_out_reason}
+        "${_missing} not found"
+        PARENT_SCOPE)
   else()
     set(${_out_avail}
         ON
@@ -145,12 +166,12 @@ endfunction()
   ================================  ===========
   Option                            Category
   ================================  ===========
-  ``LIBRA_TESTS``                   ``tests``
-  ``LIBRA_DOCS``                    ``docs``
-  ``LIBRA_COVERAGE``                ``coverage``
-  ``LIBRA_ANALYSIS``                ``analysis``
-  ``LIBRA_FORMAT``                  ``format``
-  ``LIBRA_ABI``                     ``abi``
+  :cmake:variable:`LIBRA_TESTS`                   ``tests``
+  :cmake:variable:`LIBRA_DOCS`                    ``docs``
+  :cmake:variable:`LIBRA_COVERAGE`                ``coverage``
+  :cmake:variable:`LIBRA_ANALYSIS`                ``analysis``
+  :cmake:variable:`LIBRA_FORMAT`                  ``format``
+  :cmake:variable:`LIBRA_ABI`                     ``abi``
   *(anything else)*                 ``other``
   ================================  ===========
 
@@ -242,14 +263,15 @@ endfunction()
 
   - ``clibra info`` -- the companion CLI tool reads it to display target state.
   - The ``help-targets`` CMake build target -- formats it as a terminal table
-    at build time via :cmake:command:`help_targets.cmake`.
+    at build time via the ``help_targets.cmake`` script.
 
-  The function reads ``${CMAKE_BINARY_DIR}/libra_targets.cmake`` (written
+  The function reads :cmake:variable:`CMAKE_BINARY_DIR`\ ``/libra_targets.cmake`` (written
   incrementally by :cmake:command:`_libra_register_custom_target()` during
   configure) and iterates over the ``_LIBRA_SUMMARY_TARGETS`` list it defines.
-  That list is a flat sequence of 3-element records::
+  That list is a flat sequence of 4-element records (see
+  :cmake:command:`_libra_register_custom_target`)::
 
-    [NAME, OPTIONS_SERIALIZED, TOOL, NAME, OPTIONS_SERIALIZED, TOOL, ...]
+    [NAME, OPTIONS_SERIALIZED, TOOLS_SERIALIZED, UNAVAILABLE, NAME, ...]
 
   For each record :cmake:command:`_libra_help_resolve_status()` is called to
   determine availability, then the result is emitted as a JSON object
@@ -259,7 +281,7 @@ endfunction()
   availability logic is deferred to build time.
 
   :param JSON_OUTPUT_FILE: Absolute path to the JSON file to write.  Typically
-   ``${CMAKE_BINARY_DIR}/libra_targets.json``.
+   :cmake:variable:`CMAKE_BINARY_DIR`\ ``/libra_targets.json``.
 ]]
 function(_libra_create_targets_json JSON_OUTPUT_FILE)
   include("${CMAKE_BINARY_DIR}/libra_targets.cmake")
@@ -282,14 +304,22 @@ function(_libra_create_targets_json JSON_OUTPUT_FILE)
   while(_tw_i LESS _tw_len)
     math(EXPR _tw_i1 "${_tw_i} + 1")
     math(EXPR _tw_i2 "${_tw_i} + 2")
+    math(EXPR _tw_i3 "${_tw_i} + 3")
     list(GET _LIBRA_SUMMARY_TARGETS ${_tw_i} _tw_name)
     list(GET _LIBRA_SUMMARY_TARGETS ${_tw_i1} _tw_opts_str)
-    list(GET _LIBRA_SUMMARY_TARGETS ${_tw_i2} _tw_tool)
+    list(GET _LIBRA_SUMMARY_TARGETS ${_tw_i2} _tw_tools_str)
+    list(GET _LIBRA_SUMMARY_TARGETS ${_tw_i3} _tw_unavailable)
 
-    # Re-expand the serialized option list (\\; -> ;)
+    # Re-expand the serialized option and tool lists (\\; -> ;)
     string(REPLACE "\\;" ";" _tw_opts "${_tw_opts_str}")
+    string(REPLACE "\\;" ";" _tw_tools "${_tw_tools_str}")
 
-    _libra_help_resolve_status("${_tw_opts}" "${_tw_tool}" _tw_avail _tw_reason)
+    _libra_help_resolve_status(
+      "${_tw_opts}"
+      "${_tw_tools}"
+      "${_tw_unavailable}"
+      _tw_avail
+      _tw_reason)
 
     # Use the first (primary) option for category derivation; all options on a
     # given target map to the same category by construction.
@@ -329,7 +359,7 @@ function(_libra_create_targets_json JSON_OUTPUT_FILE)
     string(APPEND _json "      \"parent\": ${_tw_parent_json}\n")
     string(APPEND _json "    }")
 
-    math(EXPR _tw_i "${_tw_i} + 3")
+    math(EXPR _tw_i "${_tw_i} + 4")
   endwhile()
 
   string(APPEND _json "\n  ]\n}\n")

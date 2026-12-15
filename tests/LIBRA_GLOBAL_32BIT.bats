@@ -259,3 +259,34 @@ setup() {
     assert_compile_command_flag_absent "$test_dir"  -m32
 }
 
+
+# ==============================================================================
+# Cache hygiene (configure only: linking -m32 needs 32-bit libraries)
+# ==============================================================================
+
+@test "32BIT: repeated configures don't touch CMAKE_<LANG>_FLAGS in the cache" {
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_GLOBAL_32BIT=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    run cmake "$test_dir"
+    run cmake "$test_dir"
+
+    run grep -E '^CMAKE_(C|CXX|EXE_LINKER|SHARED_LINKER)_FLAGS:.*-m32' \
+        "$test_dir/CMakeCache.txt"
+    assert_failure
+    assert_compile_command_flag_present "$test_dir" -m32
+}
+
+@test "32BIT: turning it off on reconfigure removes -m32" {
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_GLOBAL_32BIT=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    run cmake "$test_dir" -DLIBRA_GLOBAL_32BIT=OFF
+    assert_success
+    assert_compile_command_flag_absent "$test_dir" -m32
+}

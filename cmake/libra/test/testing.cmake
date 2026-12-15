@@ -1,7 +1,7 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
 # ##############################################################################
 # Testing Options
@@ -123,10 +123,29 @@ if(LIBRA_c_test_harness)
   set(LIBRA_test_harness "${LIBRA_test_harness};${PROJECT_NAME}-c-harness")
 endif()
 
-# ##############################################################################
-# Enable a single compiled test (C/C++)
-# ##############################################################################
-function(enable_single_compiled_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
+#[[.rst:
+.. cmake:command:: _libra_check_test_name
+
+  Fail with a clear message if a test's name is already a target: two test
+  files with the same stem (in different directories, or x-utest.cpp next to
+  x-utest.neg.cpp), or a test named like a project target.
+]]
+function(_libra_check_test_name test_name file)
+  if(TARGET ${test_name})
+    libra_error(
+      "Test ${file} would create target '${test_name}', which already exists "
+      "(another test with the same file name, or a project target). Test "
+      "names come from the file name without directory or extension, so "
+      "rename one of them.")
+  endif()
+endfunction()
+
+#[[.rst:
+.. cmake:command:: _libra_enable_single_compiled_test
+
+  Enable a single compiled test (C/C++)
+]]
+function(_libra_enable_single_compiled_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   # Tests are named the same thing as their source file, sans extension, in the
   # spirit of the Principle of Least Surprise. Directory structure w.r.t. tests
   # is preserved.
@@ -135,6 +154,7 @@ function(enable_single_compiled_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   get_filename_component(test_dir ${t} DIRECTORY)
   file(RELATIVE_PATH test_parent ${CMAKE_CURRENT_SOURCE_DIR}/tests ${test_dir})
   set(test_path ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${test_parent}/${test_name})
+  _libra_check_test_name(${test_name} ${t})
 
   # Define the test executable
   add_executable(${test_name} EXCLUDE_FROM_ALL ${t})
@@ -142,19 +162,25 @@ function(enable_single_compiled_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   target_include_directories(${test_name} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
   _libra_configure_standard(${test_name})
+  # The linker language comes from the test's own source and what it links (a
+  # C test linking a C++ static library still links as C++). Forcing CXX broke
+  # every C test in C-only projects, where there is no C++ link rule.
   set_target_properties(
-    ${test_name}
-    PROPERTIES LINKER_LANGUAGE CXX
-               RUNTIME_OUTPUT_DIRECTORY
-               ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${test_parent})
+    ${test_name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY
+                            ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${test_parent})
 
   # Tests depend on the project library, test harness, and any declared test
   # harness libs. Order is intentional: the test harness must come last, because
   # there may be e.g. weak symbols in the test harness static libs which need to
   # be resolved by the test harness.
   target_link_libraries(
-    ${test_name} PUBLIC ${PROJECT_NAME} ${LIBRA_TEST_HARNESS_LIBS}
+    ${test_name} PUBLIC ${_LIBRA_MAIN_USAGE} ${LIBRA_TEST_HARNESS_LIBS}
                         ${LIBRA_test_harness})
+  # LIBRA's link options (sanitizer runtimes etc.), which a shared main
+  # library doesn't pass on.
+  if(TARGET "${_LIBRA_LINK_OPTS_TARGET}")
+    target_link_libraries(${test_name} PRIVATE ${_LIBRA_LINK_OPTS_TARGET})
+  endif()
 
   # If the project is a C project, then we will probably be casting in the C
   # way, so turn off the usual compile warnings about this.
@@ -164,8 +190,10 @@ function(enable_single_compiled_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   # requiring more exotic compilers.
   get_property(LANGUAGES_LIST GLOBAL PROPERTY ENABLED_LANGUAGES)
   if("C" IN_LIST LANGUAGES_LIST)
-    target_compile_options(${test_name} PUBLIC -Wno-old-style-cast
-                                               -Wno-useless-cast)
+    target_compile_options(
+      ${test_name}
+      PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-Wno-old-style-cast>
+             $<$<COMPILE_LANGUAGE:CXX>:-Wno-useless-cast>)
   endif()
 
   # Add the test executable to CTest
@@ -196,10 +224,12 @@ function(enable_single_compiled_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   add_dependencies(build-and-test ${test_name})
 endfunction()
 
-# ##############################################################################
-# Enable a single interpreted test (BATS, Python, shell, etc.)
-# ##############################################################################
-function(enable_single_interpreted_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
+#[[.rst:
+.. cmake:command:: _libra_enable_single_interpreted_test
+
+  Enable a single interpreted test (BATS, Python, shell, etc.)
+]]
+function(_libra_enable_single_interpreted_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   get_filename_component(test_name ${t} NAME_WE)
   get_filename_component(test_ext ${t} EXT)
 
@@ -215,7 +245,9 @@ function(enable_single_interpreted_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
     return()
   endif()
 
-  find_program(_LIBRA_${ext_key}_INTERP_EXE ${LIBRA_${ext_key}_INTERPRETER})
+  # NO_CACHE: a later change to LIBRA_<ext>_INTERPRETER takes effect.
+  find_program(_LIBRA_${ext_key}_INTERP_EXE ${LIBRA_${ext_key}_INTERPRETER}
+               NO_CACHE)
   if(NOT _LIBRA_${ext_key}_INTERP_EXE)
     string(CONCAT _msg "Interpreter '${LIBRA_${ext_key}_INTERPRETER}' for "
                   "extension '${ext_key}' not found -- skipping ${test_name}")
@@ -223,13 +255,16 @@ function(enable_single_interpreted_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
     return()
   endif()
 
+  _libra_check_test_name(${test_name} ${t})
+
   # Interpreted tests have nothing to compile, so register with ctest directly.
+  # Like compiled tests they run from the project's source directory (set
+  # below).
   if(INCLUDE_IN_CTEST)
     add_test(
       NAME ${test_name}
       COMMAND ${_LIBRA_${ext_key}_INTERP_EXE}
-              ${LIBRA_${ext_key}_INTERPRETER_ARGS} ${t}
-      WORKING_DIRECTORY ${${PROJECT_NAME}_TEST_PATH})
+              ${LIBRA_${ext_key}_INTERPRETER_ARGS} ${t})
 
     # Set target properties:
     #
@@ -256,152 +291,102 @@ function(enable_single_interpreted_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   add_dependencies(build-and-test ${test_name})
 endfunction()
 
-# ##############################################################################
-# Enable a single negative compilation test (.neg.c / .neg.cpp)
-#
-# The source file is expected to FAIL compilation. The custom target invokes the
-# compiler directly and inverts the exit code so that:
-#
-# * compiler rejects the file  → target succeeds → ctest passes
-# * compiler accepts the file → target fails → ctest fails
-#
-# If a companion <name>.expected file exists alongside the source, its contents
-# are treated as a string that must appear somewhere in the compiler's stderr
-# output. This lets tests assert not just that compilation failed, but that it
-# failed with the right message.
-# ##############################################################################
-function(enable_single_negative_compile_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
+#[[.rst:
+.. cmake:command:: _libra_enable_single_negative_compile_test
+
+  Enable a single negative compilation test (.neg.c / .neg.cpp)
+
+  The source file is expected to FAIL compilation. The custom target invokes the
+  compiler directly and inverts the exit code so that:
+
+  * compiler rejects the file  → target succeeds → ctest passes
+  * compiler accepts the file → target fails → ctest fails
+
+  If a companion <name>.expected file exists alongside the source, its contents
+  are treated as a string that must appear somewhere in the compiler's stderr
+  output. This lets tests assert not just that compilation failed, but that it
+  failed with the right message.
+]]
+function(_libra_enable_single_negative_compile_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   get_filename_component(test_name ${t} NAME_WE)
+  _libra_check_test_name(${test_name} ${t})
   get_filename_component(test_dir ${t} DIRECTORY)
   get_filename_component(test_file ${t} NAME)
 
   # ------------------------------------------------------------------
   # Select compiler and language standard based on file extension.
   # ------------------------------------------------------------------
+  get_property(_languages GLOBAL PROPERTY ENABLED_LANGUAGES)
   if(test_file MATCHES "\\.neg\\.cpp$")
-    set(_compiler ${CMAKE_CXX_COMPILER})
+    set(_lang CXX)
     set(_std_flag "-std=c++${LIBRA_CXX_STANDARD}")
   else()
-    set(_compiler ${CMAKE_C_COMPILER})
+    set(_lang C)
     set(_std_flag "-std=c${LIBRA_C_STANDARD}")
   endif()
+  if(NOT _lang IN_LIST _languages)
+    libra_message(WARNING "Skipping negative test ${test_file}: language "
+                  "${_lang} is not enabled in project ${PROJECT_NAME}")
+    return()
+  endif()
+  set(_compiler ${CMAKE_${_lang}_COMPILER})
 
   # ------------------------------------------------------------------
-  # Collect compiler flags from target properties at configure time.
-  #
-  # Generator expressions cannot be used in file(WRITE) content, so they are
-  # handled explicitly per property type:
-  #
-  # INCLUDE_DIRECTORIES: $<BUILD_INTERFACE:path> -> unwrap to plain path
-  # $<INSTALL_INTERFACE:..> -> drop (not meaningful at build time) any other
-  # $<...>        -> drop
-  #
-  # COMPILE_DEFINITIONS / COMPILE_OPTIONS: any $<...>              -> drop
-  # (warning flags; safe to omit for static_assert / concept tests)
-  #
-  # The source file is NOT added here — passed directly on the command line
-  # (some compilers reject source paths inside @response files).
-  # ------------------------------------------------------------------
-  set(_compile_args)
-
-  get_target_property(_incdirs ${PROJECT_NAME} INCLUDE_DIRECTORIES)
-  if(_incdirs)
-    foreach(d ${_incdirs})
-      if(d MATCHES "^\\$<BUILD_INTERFACE:(.+)>$")
-        string(REGEX REPLACE "^\\$<BUILD_INTERFACE:(.+)>$" "\\1" d "${d}")
-        list(APPEND _compile_args "-I${d}")
-      elseif(NOT d MATCHES "^\\$<")
-        list(APPEND _compile_args "-I${d}")
-      endif()
-      # $<INSTALL_INTERFACE:...> and unknown genexes silently dropped
-    endforeach()
-  endif()
-
-  get_target_property(_opts ${PROJECT_NAME} COMPILE_OPTIONS)
-  if(_opts)
-    foreach(opt ${_opts})
-      if(opt MATCHES "^\\$<" OR opt MATCHES "-W")
-        continue()
-      endif()
-      # Strip trailing > left over from split generator expressions e.g.
-      # "-Wnull-dereference>" -> "-Wnull-dereference"
-      string(REGEX REPLACE ">$" "" opt "${opt}")
-      list(APPEND _compile_args ${opt})
-    endforeach()
-  endif()
-
-  get_target_property(_opts ${PROJECT_NAME} COMPILE_DEFINITIONS)
-  if(_opts)
-    foreach(opt ${_opts})
-      if(opt MATCHES "^\\$<" OR opt STREQUAL ">")
-        continue()
-      endif()
-      # Strip trailing > left over from split generator expressions
-      string(REGEX REPLACE ">$" "" opt "${opt}")
-      list(APPEND _compile_args -D${opt})
-    endforeach()
-  endif()
-
-  # Escape-hatch: transitive deps or supplemental flags not on the target.
-  foreach(d ${LIBRA_NEGATIVE_TEST_INCLUDE_DIRS})
-    list(APPEND _compile_args "-I${d}")
-  endforeach()
-
-  foreach(f ${LIBRA_NEGATIVE_TEST_COMPILE_FLAGS})
-    list(APPEND _compile_args "${f}")
-  endforeach()
-
-  # ------------------------------------------------------------------
-  # Write the response file at configure time via file(WRITE).
-  #
-  # No generator expressions remain in _compile_args at this point so
-  # file(WRITE) is safe. One flag per line; GCC, Clang, and MSVC all support
-  # this @file format natively.
-  #
-  # The std flag and -fsyntax-only are passed directly on the command line to
-  # keep build output readable.
+  # Response file of flags, written at generate time so generator expressions
+  # resolve: the project's include directories, definitions and options come
+  # from the aggregate main target, transitively (libraries it links included).
+  # Warning flags are left out; they don't matter for these tests.
   # ------------------------------------------------------------------
   set(_rsp_file "${CMAKE_CURRENT_BINARY_DIR}/${test_name}.rsp")
-  list(JOIN _compile_args "\n" _rsp_content)
-  file(WRITE "${_rsp_file}" "${_rsp_content}\n")
+  set(_rsp_lines)
+  if(_LIBRA_MAIN_USAGE)
+    set(_m ${_LIBRA_MAIN_USAGE})
+    foreach(
+      _pair IN
+      ITEMS "INTERFACE_INCLUDE_DIRECTORIES|-I"
+            "INTERFACE_SYSTEM_INCLUDE_DIRECTORIES|-isystem"
+            "INTERFACE_COMPILE_DEFINITIONS|-D")
+      string(REPLACE "|" ";" _pair "${_pair}")
+      list(GET _pair 0 _prop)
+      list(GET _pair 1 _flag)
+      set(_vals "$<FILTER:$<TARGET_PROPERTY:${_m},${_prop}>,EXCLUDE,^$>")
+      list(APPEND _rsp_lines
+           "$<$<BOOL:${_vals}>:${_flag}\"$<JOIN:${_vals},\"\n${_flag}\">\">")
+    endforeach()
+    set(_opts
+        "$<FILTER:$<TARGET_PROPERTY:${_m},INTERFACE_COMPILE_OPTIONS>,EXCLUDE,^(-W.*)?$>"
+    )
+    list(APPEND _rsp_lines "$<$<BOOL:${_opts}>:$<JOIN:${_opts},\n>>")
+  endif()
+
+  # Escape-hatch: anything the targets don't carry.
+  foreach(d ${LIBRA_NEGATIVE_TEST_INCLUDE_DIRS})
+    list(APPEND _rsp_lines "-I\"${d}\"")
+  endforeach()
+  foreach(f ${LIBRA_NEGATIVE_TEST_COMPILE_FLAGS})
+    list(APPEND _rsp_lines "${f}")
+  endforeach()
+
+  list(JOIN _rsp_lines "\n" _rsp_content)
+  file(
+    GENERATE
+    OUTPUT "${_rsp_file}"
+    CONTENT "${_rsp_content}\n")
 
   # ------------------------------------------------------------------
-  # Locate companion .expected file. NAME_WE strips only the final extension
-  # (.cpp / .c), leaving .neg in the stem. Strip it to get the true stem for the
-  # companion lookup.
+  # Companion .expected file. NAME_WE strips only the final extension (.cpp /
+  # .c), leaving .neg in the stem; strip it to get the true stem. The file is
+  # read when the test runs, so editing it needs no reconfigure.
   # ------------------------------------------------------------------
   string(REGEX REPLACE "\\.neg$" "" _stem "${test_name}")
   set(_expected_file "${test_dir}/${_stem}.expected")
-  set(_expected_fragment "")
-
-  if(EXISTS ${_expected_file})
-    file(READ ${_expected_file} _expected_fragment)
-    string(STRIP "${_expected_fragment}" _expected_fragment)
-  endif()
-
-  # ------------------------------------------------------------------
-  # Shell command that asserts compilation failure.
-  #
-  # Flags come from the response file (@_rsp_file); the std flag, -fsyntax-only,
-  # and source path are passed directly.
-  #
-  # With .expected: assert failure AND that the fragment appears in stderr (tee
-  # keeps the output visible in build logs). Without .expected: assert failure
-  # only, suppress output.
-  # ------------------------------------------------------------------
-  set(_base_cmd "${_compiler} ${_std_flag} -fsyntax-only @${_rsp_file} ${t}")
-
-  if(_expected_fragment)
-    set(_shell_cmd
-        "! ${_base_cmd} 2>&1 | tee /dev/stderr | grep -qF '${_expected_fragment}'"
-    )
-  else()
-    set(_shell_cmd "! ${_base_cmd} 2>/dev/null")
-  endif()
 
   add_custom_target(
     ${test_name}
-    COMMAND sh -c "${_shell_cmd}"
+    COMMAND
+      ${CMAKE_COMMAND} -DCOMPILER=${_compiler} -DSTD=${_std_flag}
+      -DRSP=${_rsp_file} -DSOURCE=${t} -DEXPECTED=${_expected_file} -P
+      ${_LIBRA_NEGATIVE_CHECK_SCRIPT}
     COMMENT "Negative compile test: ${test_name}"
     VERBATIM)
 
@@ -423,25 +408,31 @@ function(enable_single_negative_compile_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   add_dependencies(build-and-test ${test_name})
 endfunction()
 
-# ##############################################################################
-# Dispatch: compiled vs interpreted (Negative compile tests are registered
-# directly, never reach this function)
-# ##############################################################################
-function(dispatch_enable_single_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
+#[[.rst:
+.. cmake:command:: _libra_dispatch_enable_single_test
+
+  Dispatch: compiled vs interpreted (Negative compile tests are registered
+  directly, never reach this function)
+]]
+function(_libra_dispatch_enable_single_test t UMBRELLA_TARGET INCLUDE_IN_CTEST)
   get_filename_component(test_ext ${t} EXT)
   string(SUBSTRING ${test_ext} 1 -1 ext_key)
 
   if(ext_key IN_LIST _LIBRA_COMPILED_EXTENSIONS)
-    enable_single_compiled_test(${t} ${UMBRELLA_TARGET} ${INCLUDE_IN_CTEST})
+    _libra_enable_single_compiled_test(${t} ${UMBRELLA_TARGET}
+                                       "${INCLUDE_IN_CTEST}")
   else()
-    enable_single_interpreted_test(${t} ${UMBRELLA_TARGET} ${INCLUDE_IN_CTEST})
+    _libra_enable_single_interpreted_test(${t} ${UMBRELLA_TARGET}
+                                          "${INCLUDE_IN_CTEST}")
   endif()
 endfunction()
 
-# ##############################################################################
-# Configure test harness (C/C++ only)
-# ##############################################################################
-function(configure_test_harness)
+#[[.rst:
+.. cmake:command:: _libra_configure_test_harness
+
+  Configure test harness (C/C++ only)
+]]
+function(_libra_configure_test_harness)
   foreach(pkg ${LIBRA_TEST_HARNESS_PACKAGES})
     find_package(${pkg} CONFIG REQUIRED)
   endforeach()
@@ -460,7 +451,7 @@ function(configure_test_harness)
 
     # Have to link with the main project to propagate includes, defines, etc.
     target_link_libraries(${PROJECT_NAME}-c-harness
-                          PUBLIC ${PROJECT_NAME} ${LIBRA_TEST_HARNESS_LIBS})
+                          PUBLIC ${_LIBRA_MAIN_USAGE} ${LIBRA_TEST_HARNESS_LIBS})
   endif()
 
   # Create C++ test harness
@@ -479,7 +470,7 @@ function(configure_test_harness)
 
     # Have to link with the main project to propagate includes, defines, etc.
     target_link_libraries(${PROJECT_NAME}-cxx-harness
-                          PUBLIC ${PROJECT_NAME} ${LIBRA_TEST_HARNESS_LIBS})
+                          PUBLIC ${_LIBRA_MAIN_USAGE} ${LIBRA_TEST_HARNESS_LIBS})
 
     # If the project is a C project, then we will probably be casting in the C
     # way, so turn off the usual compile warnings about this.
@@ -489,8 +480,10 @@ function(configure_test_harness)
     # platforms requiring more exotic compilers.
     get_property(LANGUAGES_LIST GLOBAL PROPERTY ENABLED_LANGUAGES)
     if("C" IN_LIST LANGUAGES_LIST)
-      target_compile_options(${PROJECT_NAME}-cxx-harness
-                             PUBLIC -Wno-old-style-cast -Wno-useless-cast)
+      target_compile_options(
+        ${PROJECT_NAME}-cxx-harness
+        PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-Wno-old-style-cast>
+               $<$<COMPILE_LANGUAGE:CXX>:-Wno-useless-cast>)
     endif()
 
   endif()
@@ -521,7 +514,7 @@ function(
       if(NOT _pos EQUAL -1)
         continue()
       endif()
-      dispatch_enable_single_test(${t} ${UMBRELLA_TARGET} ${CTEST_FLAG})
+      _libra_dispatch_enable_single_test(${t} ${UMBRELLA_TARGET} "${CTEST_FLAG}")
     endforeach()
 
     list(LENGTH LIBRA_${ext_var}_${LIST_SUFFIX} _n)
@@ -543,20 +536,29 @@ function(
       PARENT_SCOPE)
 endfunction()
 
-# ##############################################################################
-# Helper: register negative compile tests for one category
-#
-# Arguments: NEG_LIST         -- list variable name, e.g. LIBRA_neg_utests
-# UMBRELLA_TARGET  -- CMake target name CTEST_FLAG       -- value of
-# LIBRA_CTEST_INCLUDE_<X>_TESTS
-# ##############################################################################
+#[[.rst:
+.. cmake:command:: _libra_register_neg_tests
+
+  Register the negative compile tests for one category.
+
+  :param NEG_LIST: Name of the list variable holding the tests, e.g.
+   ``LIBRA_neg_utests``.
+
+  :param UMBRELLA_TARGET: The category's umbrella build target.
+
+  :param CTEST_FLAG: The value of the category's
+   :cmake:variable:`LIBRA_CTEST_INCLUDE_UNIT_TESTS`,
+   :cmake:variable:`LIBRA_CTEST_INCLUDE_INTEGRATION_TESTS` or
+   :cmake:variable:`LIBRA_CTEST_INCLUDE_REGRESSION_TESTS`.
+]]
 function(_libra_register_neg_tests NEG_LIST UMBRELLA_TARGET CTEST_FLAG)
   foreach(t ${${NEG_LIST}})
     string(FIND "${t}" ".#" _pos)
     if(NOT _pos EQUAL -1)
       continue()
     endif()
-    enable_single_negative_compile_test(${t} ${UMBRELLA_TARGET} ${CTEST_FLAG})
+    _libra_enable_single_negative_compile_test(${t} ${UMBRELLA_TARGET}
+                                                "${CTEST_FLAG}")
   endforeach()
 endfunction()
 
@@ -570,7 +572,7 @@ if(LIBRA_TESTS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   include(CTest)
 
   # Basic test setup
-  configure_test_harness()
+  _libra_configure_test_harness()
 
   # Target for building and running all tests
   add_custom_target(
@@ -598,19 +600,20 @@ if(LIBRA_TESTS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
-  _libra_register_tests(unit unit-tests ${LIBRA_CTEST_INCLUDE_UNIT_TESTS}
+  # Quoted: an empty LIBRA_CTEST_INCLUDE_* must still be one argument.
+  _libra_register_tests(unit unit-tests "${LIBRA_CTEST_INCLUDE_UNIT_TESTS}"
                         utests)
   _libra_register_tests(integration integration-tests
-                        ${LIBRA_CTEST_INCLUDE_INTEGRATION_TESTS} itests)
+                        "${LIBRA_CTEST_INCLUDE_INTEGRATION_TESTS}" itests)
   _libra_register_tests(regression regression-tests
-                        ${LIBRA_CTEST_INCLUDE_REGRESSION_TESTS} rtests)
+                        "${LIBRA_CTEST_INCLUDE_REGRESSION_TESTS}" rtests)
 
   _libra_register_neg_tests(LIBRA_neg_utests unit-tests
-                            ${LIBRA_CTEST_INCLUDE_UNIT_TESTS})
+                            "${LIBRA_CTEST_INCLUDE_UNIT_TESTS}")
   _libra_register_neg_tests(LIBRA_neg_itests integration-tests
-                            ${LIBRA_CTEST_INCLUDE_INTEGRATION_TESTS})
+                            "${LIBRA_CTEST_INCLUDE_INTEGRATION_TESTS}")
   _libra_register_neg_tests(LIBRA_neg_rtests regression-tests
-                            ${LIBRA_CTEST_INCLUDE_REGRESSION_TESTS})
+                            "${LIBRA_CTEST_INCLUDE_REGRESSION_TESTS}")
 
   list(LENGTH LIBRA_neg_utests _n_neg_u)
   list(LENGTH LIBRA_neg_itests _n_neg_i)

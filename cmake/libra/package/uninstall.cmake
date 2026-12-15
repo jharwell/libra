@@ -1,16 +1,20 @@
 #
 # Copyright 2022 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier:  MIT
+# SPDX-License-Identifier:  MIT
 #
+# The uninstall target removes the files listed in install_manifest.txt.
 
-# This avoids namespace collisions in when using LIBRA to build dependency
-# chains across multiple repos.
+# Don't clash with an uninstall target the project (or a dependency added
+# before LIBRA) already defines.
+if(TARGET uninstall)
+  libra_message(STATUS "Not creating uninstall target: one already exists")
+  return()
+endif()
 
-add_custom_target("uninstall" COMMENT "Uninstall all installed files")
-add_custom_command(
-  TARGET "uninstall"
-  POST_BUILD
-  COMMENT "Uninstall files installed with install_manifest.txt"
-  COMMAND xargs rm -f < install_manifest.txt || echo
-          "Nothing in install_manifest.txt to be uninstalled!")
+add_custom_target(
+  uninstall
+  COMMAND ${CMAKE_COMMAND} -DMANIFEST=${CMAKE_BINARY_DIR}/install_manifest.txt
+          -P ${CMAKE_CURRENT_LIST_DIR}/uninstall-run.cmake
+  COMMENT "Uninstall files listed in install_manifest.txt"
+  VERBATIM)

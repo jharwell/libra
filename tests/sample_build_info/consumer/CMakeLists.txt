@@ -1,7 +1,7 @@
 #
 # Copyright 2025 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier: MIT
+# SPDX-License-Identifier: MIT
 #
 # Consumer subdirectory: a plain (non-LIBRA) executable that links against
 # sample_build_info as a static library.  Used to test whether the LIBRA_ERL

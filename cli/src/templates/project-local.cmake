@@ -10,6 +10,8 @@ libra_require_compiler(
 # ##############################################################################
 # Targets
 # ##############################################################################
+# clibra init puts a placeholder source in src/ so this has something to
+# build; replace it with your own.
 libra_add_library(${PROJECT_NAME} STATIC ${${PROJECT_NAME}_CXX_SRC})
 
 # Uncomment to generate .cpp file with build info (the .in file must exist).

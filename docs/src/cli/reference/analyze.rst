@@ -19,16 +19,16 @@ target. With a tool subcommand, runs only that tool's target. If a target
 is unavailable, ``clibra`` emits an error with the reason from the build
 system rather than a generic failure.
 
-The available tool subcommands are ``clang-tidy``, ``clang-check``,
-``cppcheck``, ``clang-format``, and ``cmake-format``.
+The available tool subcommands are ``clang-tidy``, ``clang-check``, and
+``cppcheck``. Format checking is not part of ``analyze``; use
+``clibra format --check``.
 
 Applying fixes
 --------------
 
 ``--fix`` runs the auto-fixing variant of a tool instead of the
 report-only one. Only ``clang-tidy`` and ``clang-check`` support fixing;
-combining ``--fix`` with ``cppcheck``, ``clang-format``, or
-``cmake-format`` is an error. With no tool subcommand, ``--fix`` runs the
+combining ``--fix`` with ``cppcheck`` is an error. With no tool subcommand, ``--fix`` runs the
 ``fix`` umbrella target.
 
 Other flags
@@ -50,8 +50,6 @@ CMake equivalent
    cmake --build --preset <name> --target analyze-clang-tidy
    cmake --build --preset <name> --target analyze-clang-check
    cmake --build --preset <name> --target analyze-cppcheck
-   cmake --build --preset <name> --target analyze-clang-format
-   cmake --build --preset <name> --target analyze-cmake-format
 
    # Fixes (clang-tidy / clang-check only; umbrella "fix" with no tool)
    cmake --build --preset <name> --target fix-clang-tidy

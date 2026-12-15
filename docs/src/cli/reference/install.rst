@@ -14,7 +14,7 @@ Configure (if needed), build, and install the project.
 ``clibra install`` runs the ``install`` target for the resolved preset.
 Like :ref:`cli/reference/build`, it configures automatically when the
 build directory is absent and otherwise builds incrementally. The install
-destination is the preset's ``CMAKE_INSTALL_PREFIX``.
+destination is the preset's :cmake:variable:`CMAKE_INSTALL_PREFIX`.
 
 Configure-time defines
 ----------------------
@@ -28,11 +28,14 @@ silently ignoring them.
 LTO
 ---
 
-``--lto`` enables link-time optimization by appending ``LIBRA_LTO=YES`` to
-the configure step, and ``--no-lto`` disables it, without requiring a
-dedicated LTO preset. These trigger a reconfigure only when the requested
-LTO state differs from what the existing cache already has, so repeated
-installs with the same flag do not needlessly reconfigure.
+``clibra`` has no LTO flag. Turn LTO on through the preset's
+``cacheVariables`` or with a define:
+
+.. code-block:: bash
+
+   clibra install --preset release --reconfigure -DLIBRA_LTO=ON
+
+See :cmake:variable:`LIBRA_LTO`.
 
 CMake equivalent
 ----------------

@@ -39,16 +39,26 @@ add_test(NAME libra.sample_consumer
          COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_LIST_DIR}/sample_consumer
                  -B ${CMAKE_BINARY_DIR}/sample_consumer ${SAMPLE_CMAKE_ARGS})
 
+# Error-path tests. These must fail for the RIGHT reason, so they match
+# LIBRA's error text with PASS_REGULAR_EXPRESSION instead of WILL_FAIL (which
+# passes on any failure, including a missing source directory).
 add_test(
   NAME libra.error.missing_name
   COMMAND
-    ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_LIST_DIR}/sample_errors/missing_name -B
-    ${CMAKE_BINARY_DIR}/err_missing_name ${SAMPLE_CMAKE_ARGS})
-set_tests_properties(libra.error.missing_name PROPERTIES WILL_FAIL TRUE)
+    ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_LIST_DIR}/sample_keywords -B
+    ${CMAKE_BINARY_DIR}/err_missing_name ${SAMPLE_CMAKE_ARGS}
+    -DLIBRA_TEST_MISSING_NAME=LIBRARY)
+set_tests_properties(
+  libra.error.missing_name PROPERTIES PASS_REGULAR_EXPRESSION
+                                      "libra_add_library: NAME missing")
 
 add_test(
   NAME libra.error.bad_target
   COMMAND
-    ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_LIST_DIR}/sample_errors/bad_target -B
-    ${CMAKE_BINARY_DIR}/err_bad_target ${SAMPLE_CMAKE_ARGS})
-set_tests_properties(libra.error.bad_target PROPERTIES WILL_FAIL TRUE)
+    ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_LIST_DIR}/sample_keywords -B
+    ${CMAKE_BINARY_DIR}/err_bad_target ${SAMPLE_CMAKE_ARGS}
+    -DLIBRA_TEST_INSTALL_BAD_TARGET=ON)
+set_tests_properties(
+  libra.error.bad_target
+  PROPERTIES PASS_REGULAR_EXPRESSION
+             "libra_install_target: Target 'nonexistent' does not exist")

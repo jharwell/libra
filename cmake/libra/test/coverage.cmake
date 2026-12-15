@@ -9,12 +9,8 @@ include(libra/defaults)
 include(libra/utils)
 
 set(COVERAGE_DIR ${PROJECT_BINARY_DIR}/coverage)
-file(MAKE_DIRECTORY ${COVERAGE_DIR})
 
-set(CMAKE_CXX_OUTPUT_EXTENSION_REPLACE ON)
-set(CMAKE_C_OUTPUT_EXTENSION_REPLACE ON)
-
-#[[.rst
+#[[.rst:
 .. cmake:command:: _libra_detect_gcov_tool
 
   Try to find a suitable gcov tool for coverage calculations. For GNU compilers,
@@ -42,9 +38,30 @@ function(_libra_detect_gcov_tool OUTPUT_VAR)
     string(REGEX MATCH "version ([0-9]+)" _ "${CLANG_VERSION_OUTPUT}")
     set(CLANG_MAJOR ${CMAKE_MATCH_1})
 
-    find_program(LLVM_COV NAMES llvm-cov-${CLANG_MAJOR} llvm-cov REQUIRED)
+    find_program(LLVM_COV NAMES llvm-cov-${CLANG_MAJOR} llvm-cov)
+    if(NOT LLVM_COV)
+      set(${OUTPUT_VAR}
+          ""
+          PARENT_SCOPE)
+      return()
+    endif()
+    # lcov's --gcov-tool takes one executable, so "llvm-cov gcov" becomes a
+    # wrapper script that lcov and gcovr can both call.
+    set(_wrapper "${CMAKE_BINARY_DIR}/libra-llvm-cov-gcov")
+    file(WRITE "${_wrapper}" "#!/bin/sh\nexec \"${LLVM_COV}\" gcov \"$@\"\n")
+    file(
+      CHMOD
+      "${_wrapper}"
+      PERMISSIONS
+      OWNER_READ
+      OWNER_WRITE
+      OWNER_EXECUTE
+      GROUP_READ
+      GROUP_EXECUTE
+      WORLD_READ
+      WORLD_EXECUTE)
     set(${OUTPUT_VAR}
-        "${LLVM_COV} gcov"
+        "${_wrapper}"
         PARENT_SCOPE)
     libra_message(STATUS "Using clang coverage for GNU format: ${LLVM_COV}")
 
@@ -68,7 +85,13 @@ function(_libra_detect_gcov_tool OUTPUT_VAR)
     string(REPLACE "g++" "gcov" GCOV_NAME ${COMPILER_NAME})
     string(REPLACE "gcc" "gcov" GCOV_NAME ${GCOV_NAME})
 
-    find_program(GCOV_TOOL NAMES ${GCOV_NAME} gcov REQUIRED)
+    find_program(GCOV_TOOL NAMES ${GCOV_NAME} gcov)
+    if(NOT GCOV_TOOL)
+      set(${OUTPUT_VAR}
+          ""
+          PARENT_SCOPE)
+      return()
+    endif()
     set(${OUTPUT_VAR}
         ${GCOV_TOOL}
         PARENT_SCOPE)
@@ -79,7 +102,7 @@ function(_libra_detect_gcov_tool OUTPUT_VAR)
   endif()
 endfunction()
 
-#[[.rst
+#[[.rst:
 .. cmake:command:: _libra_detect_llvm_tools
 
   Detect llvm-cov and llvm-profdata for native Clang coverage.
@@ -108,59 +131,40 @@ function(_libra_detect_llvm_tools LLVM_COV_VAR LLVM_PROFDATA_VAR)
   string(REGEX MATCH "version ([0-9]+)" _ "${CLANG_VERSION_OUTPUT}")
   set(CLANG_MAJOR ${CMAKE_MATCH_1})
 
-  find_program(LLVM_COV_TOOL NAMES llvm-cov-${CLANG_MAJOR} llvm-cov REQUIRED)
-  find_program(LLVM_PROFDATA_TOOL NAMES llvm-profdata-${CLANG_MAJOR}
-                                        llvm-profdata REQUIRED)
+  # Cache variables, so the target registry at directory scope sees them.
+  find_program(LLVM_COV NAMES llvm-cov-${CLANG_MAJOR} llvm-cov)
+  find_program(LLVM_PROFDATA NAMES llvm-profdata-${CLANG_MAJOR} llvm-profdata)
 
   set(${LLVM_COV_VAR}
-      ${LLVM_COV_TOOL}
+      ${LLVM_COV}
       PARENT_SCOPE)
   set(${LLVM_PROFDATA_VAR}
-      ${LLVM_PROFDATA_TOOL}
+      ${LLVM_PROFDATA}
       PARENT_SCOPE)
 
-  libra_message(STATUS "Using llvm-cov=${LLVM_COV_TOOL}")
-  libra_message(STATUS "Using llvm-profdata=${LLVM_PROFDATA_TOOL}")
+  libra_message(STATUS "Using llvm-cov=${LLVM_COV}")
+  libra_message(STATUS "Using llvm-profdata=${LLVM_PROFDATA}")
   list(POP_BACK CMAKE_MESSAGE_INDENT)
 endfunction()
 
-#[[.rst
+#[[.rst:
 .. cmake:command:: _libra_get_test_executables
 
-  Get all executables for coverage calculations by searching through the
-  current directory.
+  Get the project's executable targets (tests, the test harness's users and
+  any other executables), whose binaries llvm-cov reads coverage mappings
+  from.
 
-  :param OUTPUT_VAR: The output variable to set with the result.
+  :param OUTPUT_VAR: The output variable to set to the list of target names.
 ]]
 function(_libra_get_test_executables OUTPUT_VAR)
-  # Get all targets in the project
   set(test_executables "")
 
-  macro(get_all_targets_recursive targets dir)
-    get_property(
-      subdirectories
-      DIRECTORY ${dir}
-      PROPERTY SUBDIRECTORIES)
-    foreach(subdir ${subdirectories})
-      get_all_targets_recursive(${targets} ${subdir})
-    endforeach()
-    get_property(
-      current_targets
-      DIRECTORY ${dir}
-      PROPERTY BUILDSYSTEM_TARGETS)
-    list(APPEND ${targets} ${current_targets})
-  endmacro()
+  _libra_all_targets(all_targets ${CMAKE_CURRENT_SOURCE_DIR})
 
-  set(all_targets "")
-  get_all_targets_recursive(all_targets ${CMAKE_CURRENT_SOURCE_DIR})
-
-  # Filter for test executables
   foreach(target ${all_targets})
     get_target_property(target_type ${target} TYPE)
     if(target_type STREQUAL "EXECUTABLE")
-      # Check if it's a test (has tests in name or is added via add_test)
-      string(TOLOWER ${target} target_lower)
-      list(APPEND test_executables $<TARGET_FILE:${target}>)
+      list(APPEND test_executables ${target})
     endif()
   endforeach()
 
@@ -169,7 +173,7 @@ function(_libra_get_test_executables OUTPUT_VAR)
       PARENT_SCOPE)
 endfunction()
 
-#[[.rst
+#[[.rst:
 .. cmake:command:: _libra_coverage_register_lcov
 
   Register lcov for covareg (GNU compatible format).
@@ -177,22 +181,26 @@ endfunction()
 function(_libra_coverage_register_lcov)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
-  find_program(lcov_EXECUTABLE NAMES lcov REQUIRED)
-  find_program(GENHTML_EXECUTABLE NAMES genhtml REQUIRED)
+  find_program(lcov_EXECUTABLE NAMES lcov)
+  find_program(GENHTML_EXECUTABLE NAMES genhtml)
+  _libra_detect_gcov_tool(_gcov_tool)
 
-  _libra_detect_gcov_tool(LLVM_COV_TOOL)
-  set(LLVM_COV_TOOL
-      ${LLVM_COV_TOOL}
-      PARENT_SCOPE)
+  # Missing tools make the targets unavailable rather than failing configure;
+  # the target registry names the missing ones. lcov-preinfo needs lcov and a
+  # gcov tool; lcov-report needs genhtml too.
+  if(NOT lcov_EXECUTABLE OR NOT _gcov_tool)
+    libra_message(STATUS "lcov [disabled=notfound]")
+    list(POP_BACK CMAKE_MESSAGE_INDENT)
+    return()
+  endif()
 
   libra_message(STATUS "Using lcov=${lcov_EXECUTABLE}")
-  libra_message(STATUS "Using genhtml=${GENHTML_EXECUTABLE}")
 
   # 2026-02-23 [JRH]: The geninfo_intermediate=on is required to get things to
   # work with newer versions of lcov/gcov/gcovr.
   set(LCOV_COMMON_FLAGS
       --gcov-tool
-      ${LLVM_COV_TOOL}
+      ${_gcov_tool}
       --rc
       branch_coverage=1
       --rc
@@ -217,7 +225,12 @@ function(_libra_coverage_register_lcov)
       VERBATIM)
     set_target_properties(lcov-preinfo PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
                                                   EXCLUDE_FROM_ALL 1)
+  endif()
 
+  if(NOT GENHTML_EXECUTABLE)
+    libra_message(STATUS "lcov-report [disabled=notfound: genhtml]")
+  elseif(NOT TARGET lcov-report)
+    libra_message(STATUS "Using genhtml=${GENHTML_EXECUTABLE}")
     # Post-coverage: Capture after running tests, merge with baseline, strip,
     # generate HTML
     add_custom_target(
@@ -248,7 +261,7 @@ function(_libra_coverage_register_lcov)
   list(POP_BACK CMAKE_MESSAGE_INDENT)
 endfunction()
 
-#[[.rst
+#[[.rst:
 .. cmake:command:: _libra_coverage_register_gcovr
 
   Register gcovr for coverage (GNU compatible format).
@@ -256,17 +269,19 @@ endfunction()
 function(_libra_coverage_register_gcovr)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
-  _libra_detect_gcov_tool(gcovr_EXECUTABLE)
-
+  find_program(gcovr_EXECUTABLE NAMES gcovr)
+  _libra_detect_gcov_tool(_gcov_tool)
+  if(NOT gcovr_EXECUTABLE OR NOT _gcov_tool)
+    libra_message(STATUS "gcovr [disabled=notfound]")
+    list(POP_BACK CMAKE_MESSAGE_INDENT)
+    return()
+  endif()
   libra_message(STATUS "Using gcovr=${gcovr_EXECUTABLE}")
-  set(gcovr_EXECUTABLE
-      ${gcovr_EXECUTABLE}
-      PARENT_SCOPE)
 
   # Base gcovr command
   set(GCOVR_BASE_CMD
-      gcovr
-      --gcov-executable=${gcovr_EXECUTABLE}
+      ${gcovr_EXECUTABLE}
+      --gcov-executable=${_gcov_tool}
       --root=${PROJECT_SOURCE_DIR}
       --object-directory=${PROJECT_BINARY_DIR}
       --decisions
@@ -313,7 +328,7 @@ function(_libra_coverage_register_gcovr)
   list(POP_BACK CMAKE_MESSAGE_INDENT)
 endfunction()
 
-#[[.rst
+#[[.rst:
 .. cmake:command:: _libra_coverage_register_llvm
 
   Register llvm-cov for coverage. Requires clang compiler.
@@ -328,29 +343,14 @@ function(_libra_coverage_register_llvm)
 
   _libra_detect_llvm_tools(LLVM_COV LLVM_PROFDATA)
 
-  # Get all test executables
-  _libra_get_test_executables(TEST_EXECUTABLES)
-
-  if(NOT TEST_EXECUTABLES)
-    libra_message(
-      WARNING
-      "No test executables found for llvm-cov coverage. Targets will be created but may fail when run."
-    )
+  # Missing tools make the targets unavailable rather than failing configure;
+  # the target registry names the missing ones. Every target needs llvm-profdata
+  # (to merge the raw profiles); all but llvm-profdata need llvm-cov too.
+  if(NOT LLVM_PROFDATA)
+    libra_message(STATUS "llvm-cov [disabled=notfound]")
+    list(POP_BACK CMAKE_MESSAGE_INDENT)
+    return()
   endif()
-
-  # Build object list for llvm-cov show/report
-  set(COVERAGE_OBJECTS "")
-  foreach(exe ${TEST_EXECUTABLES})
-    list(APPEND COVERAGE_OBJECTS -object ${exe})
-  endforeach()
-
-  # Source directories to include in coverage
-  set(SOURCE_FILTERS "")
-  foreach(dir src include)
-    if(EXISTS ${PROJECT_SOURCE_DIR}/${dir})
-      list(APPEND SOURCE_FILTERS ${PROJECT_SOURCE_DIR}/${dir})
-    endif()
-  endforeach()
 
   # Merge raw profile data
   add_custom_target(
@@ -362,60 +362,74 @@ function(_libra_coverage_register_llvm)
     COMMENT "Merging LLVM profile data"
     WORKING_DIRECTORY ${PROJECT_BINARY_DIR})
 
-  # Generate text coverage summary
+  if(NOT LLVM_COV)
+    libra_message(STATUS "llvm-cov [disabled=notfound: llvm-cov]")
+    list(POP_BACK CMAKE_MESSAGE_INDENT)
+    return()
+  endif()
+
+  # The executables llvm-cov reads coverage mappings from. The report targets
+  # depend on them, so they are built (tests are EXCLUDE_FROM_ALL).
+  _libra_get_test_executables(_executables)
+  if(NOT _executables)
+    libra_message(
+      WARNING
+      "No executables found for llvm-cov coverage. Targets will be created but will fail when run."
+    )
+  endif()
+  set(_objects "")
+  foreach(_exe IN LISTS _executables)
+    list(APPEND _objects -object $<TARGET_FILE:${_exe}>)
+  endforeach()
+
+  set(_profile -instr-profile=${COVERAGE_DIR}/coverage.profdata)
+  # Unquoted: under VERBATIM, quotes would become part of the regex.
+  set(_ignore -ignore-filename-regex=tests/.*)
+  set(_demangle -Xdemangler c++filt -Xdemangler -n)
+
+  # Text coverage summary
   add_custom_target(
     llvm-summary
-    DEPENDS llvm-profdata
-    COMMAND
-      ${LLVM_COV} report ${COVERAGE_OBJECTS}
-      -instr-profile=${COVERAGE_DIR}/coverage.profdata
-      -ignore-filename-regex='tests/.*' -use-color
+    COMMAND ${LLVM_COV} report ${_objects} ${_profile} ${_ignore} -use-color
     COMMENT "Generating coverage summary"
     VERBATIM)
-  set_target_properties(llvm-summary PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
-                                                EXCLUDE_FROM_ALL 1)
 
-  # Generate detailed text coverage report
+  # Detailed text coverage report
   add_custom_target(
     llvm-show
-    DEPENDS llvm-profdata
     COMMAND
-      ${LLVM_COV} show ${COVERAGE_OBJECTS}
-      -instr-profile=${COVERAGE_DIR}/coverage.profdata
-      -ignore-filename-regex='tests/.*' -show-line-counts-or-regions
-      -show-instantiations -use-color -Xdemangler c++filt -Xdemangler -n
+      ${LLVM_COV} show ${_objects} ${_profile} ${_ignore}
+      -show-line-counts-or-regions -show-instantiations -use-color ${_demangle}
     COMMENT "Generating detailed coverage report"
     VERBATIM)
-  set_target_properties(llvm-show PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
-                                             EXCLUDE_FROM_ALL 1)
 
-  # Generate HTML coverage report
+  # HTML coverage report
   add_custom_target(
     llvm-report
-    DEPENDS llvm-profdata
     COMMAND
-      ${LLVM_COV} show ${COVERAGE_OBJECTS}
-      -instr-profile=${COVERAGE_DIR}/coverage.profdata -format=html
-      -output-dir=${COVERAGE_DIR} -ignore-filename-regex='tests/.*'
-      -show-line-counts-or-regions -show-instantiations -show-branches=count
-      -Xdemangler c++filt -Xdemangler -n
+      ${LLVM_COV} show ${_objects} ${_profile} -format=html
+      -output-dir=${COVERAGE_DIR} ${_ignore} -show-line-counts-or-regions
+      -show-instantiations -show-branches=count ${_demangle}
     COMMENT "Generating HTML coverage report in ${COVERAGE_DIR}"
     VERBATIM)
-  set_target_properties(llvm-report PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
-                                               EXCLUDE_FROM_ALL 1)
 
-  # Export coverage in lcov format (for compatibility with other tools)
+  # Coverage in lcov format (for compatibility with other tools). llvm-cov
+  # export writes to stdout, so the shell redirects it.
   add_custom_target(
     llvm-export-lcov
-    DEPENDS llvm-profdata
-    COMMAND
-      ${LLVM_COV} export ${COVERAGE_OBJECTS}
-      -instr-profile=${COVERAGE_DIR}/coverage.profdata -format=lcov
-      -ignore-filename-regex='tests/.*' > ${COVERAGE_DIR}/coverage.lcov
+    COMMAND ${LLVM_COV} export ${_objects} ${_profile} -format=lcov ${_ignore} >
+            ${COVERAGE_DIR}/coverage.lcov
     COMMENT "Exporting coverage in lcov format"
     VERBATIM)
-  set_target_properties(llvm-export-lcov PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
-                                                    EXCLUDE_FROM_ALL 1)
+
+  foreach(_target llvm-summary llvm-show llvm-report llvm-export-lcov)
+    add_dependencies(${_target} llvm-profdata)
+    if(_executables)
+      add_dependencies(${_target} ${_executables})
+    endif()
+    set_target_properties(${_target} PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD 1
+                                                EXCLUDE_FROM_ALL 1)
+  endforeach()
 
   # All-in-one target: merge + report + summary
   add_custom_target(
@@ -428,6 +442,13 @@ function(_libra_coverage_register_llvm)
 endfunction()
 
 if(LIBRA_COVERAGE AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  # Only with coverage on: the report directory, and object files named foo.o
+  # rather than foo.c.o so gcov finds foo.gcno/foo.gcda next to them. (The
+  # extension variables are read at generate time, so setting them here covers
+  # targets created earlier too.)
+  file(MAKE_DIRECTORY ${COVERAGE_DIR})
+  set(CMAKE_CXX_OUTPUT_EXTENSION_REPLACE ON)
+  set(CMAKE_C_OUTPUT_EXTENSION_REPLACE ON)
   libra_message(STATUS "Configuring code coverage")
 
   if("${CMAKE_C_COMPILER_ID}" MATCHES "Clang" OR "${CMAKE_CXX_COMPILER_ID}"
@@ -445,14 +466,62 @@ if(LIBRA_COVERAGE AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   else()
     libra_error("Unsupported compiler for coverage")
   endif()
-  _libra_register_custom_target(lcov-preinfo LIBRA_COVERAGE lcov_EXECUTABLE)
-  _libra_register_custom_target(lcov-report LIBRA_COVERAGE lcov_EXECUTABLE)
-  _libra_register_custom_target(gcovr-check LIBRA_COVERAGE gcovr_EXECUTABLE)
-  _libra_register_custom_target(gcovr-report LIBRA_COVERAGE gcovr_EXECUTABLE)
-  _libra_register_custom_target(llvm-profdata LIBRA_COVERAGE LLVM_PROFDATA)
-  _libra_register_custom_target(llvm-summary LIBRA_COVERAGE LLVM_COV)
-  _libra_register_custom_target(llvm-show LIBRA_COVERAGE LLVM_COV)
-  _libra_register_custom_target(llvm-report LIBRA_COVERAGE LLVM_COV)
-  _libra_register_custom_target(llvm-export-lcov LIBRA_COVERAGE LLVM_COV)
-  _libra_register_custom_target(llvm-coverage LIBRA_COVERAGE NONE)
+  # Which coverage family this configuration uses. The other family's targets
+  # are reported unavailable with the reason, not as missing tools.
+  if("${CMAKE_C_COMPILER_ID}" MATCHES "Clang" OR "${CMAKE_CXX_COMPILER_ID}"
+                                                 MATCHES "Clang")
+    # The gcov tool lcov and gcovr use: llvm-cov, behind a wrapper.
+    set(_gcov_var LLVM_COV)
+    if(LIBRA_COVERAGE_NATIVE)
+      set(_gnu_unavailable "LIBRA_COVERAGE_NATIVE=ON (llvm-cov coverage)")
+      set(_llvm_unavailable "")
+    else()
+      set(_gnu_unavailable "")
+      set(_llvm_unavailable "LIBRA_COVERAGE_NATIVE=OFF (gcov coverage)")
+    endif()
+  else()
+    set(_gcov_var GCOV_TOOL)
+    set(_gnu_unavailable "")
+    set(_llvm_unavailable "needs Clang (GCC uses gcov coverage)")
+  endif()
+  _libra_register_custom_target(
+    lcov-preinfo
+    LIBRA_COVERAGE
+    "lcov_EXECUTABLE;${_gcov_var}"
+    UNAVAILABLE
+    "${_gnu_unavailable}")
+  _libra_register_custom_target(
+    lcov-report
+    LIBRA_COVERAGE
+    "lcov_EXECUTABLE;GENHTML_EXECUTABLE;${_gcov_var}"
+    UNAVAILABLE
+    "${_gnu_unavailable}")
+  foreach(_target gcovr-check gcovr-report)
+    _libra_register_custom_target(
+      ${_target}
+      LIBRA_COVERAGE
+      "gcovr_EXECUTABLE;${_gcov_var}"
+      UNAVAILABLE
+      "${_gnu_unavailable}")
+  endforeach()
+  _libra_register_custom_target(
+    llvm-profdata
+    LIBRA_COVERAGE
+    LLVM_PROFDATA
+    UNAVAILABLE
+    "${_llvm_unavailable}")
+  foreach(
+    _target
+    llvm-summary
+    llvm-show
+    llvm-report
+    llvm-export-lcov
+    llvm-coverage)
+    _libra_register_custom_target(
+      ${_target}
+      LIBRA_COVERAGE
+      "LLVM_PROFDATA;LLVM_COV"
+      UNAVAILABLE
+      "${_llvm_unavailable}")
+  endforeach()
 endif()

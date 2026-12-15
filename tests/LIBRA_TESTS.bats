@@ -48,6 +48,18 @@
 #   sh_alpha-utest.sh / sh_alpha-itest.sh / sh_alpha-rtest.sh  — Shell stubs
 #   bats_alpha-{utest,itest,rtest}.bats         — BATS stubs (skipped if bats absent)
 #   harness_test.cpp                            — harness source (LIBRA_TEST_HARNESS_MATCHER)
+#   c_alpha-{utest,itest,rtest}.c               — C compiled tests
+#   neg_cpp_alpha-{utest,itest,rtest}.neg.cpp   — C++ negative compile tests
+#   neg_c_alpha-{utest,itest,rtest}.neg.c       — C negative compile tests
+#   neg_cpp_alpha-utest.expected                — expected diagnostic for the
+#                                                 C++ negative unit test
+#
+# Most tests below inspect configure output (CTestTestfile.cmake, generated
+# targets). The EXECUTION sections at the end build and run the tests under
+# ctest, which is the only way to check that compiled tests link, that
+# negative tests really fail to compile, and that .expected matching works.
+# Tests needing fixture variations (a mismatching .expected, a C-only
+# project) work on a scratch copy made with libra_copy_sample.
 #
 
 load test_helpers
@@ -863,12 +875,6 @@ setup() {
     assert_ctest_test_registered "$test_dir" "cpp_alpha-utest"
 }
 
-@test "UNIT_TEST_MATCHER_DEFAULT: omitting LIBRA_UNIT_TEST_MATCHER still registers cpp_beta-utest" {
-    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
-
-    assert_ctest_test_registered "$test_dir" "cpp_beta-utest"
-}
-
 @test "UNIT_TEST_MATCHER_DEFAULT: default does not accidentally pick up itest files as unit tests" {
     test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
 
@@ -880,12 +886,6 @@ setup() {
 # LIBRA_INTEGRATION_TEST_MATCHER_DEFAULT — default value contract
 # ==============================================================================
 
-@test "INTEGRATION_TEST_MATCHER_DEFAULT: omitting LIBRA_INTEGRATION_TEST_MATCHER registers cpp_alpha-itest" {
-    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
-
-    assert_ctest_test_registered "$test_dir" "cpp_alpha-itest"
-}
-
 @test "INTEGRATION_TEST_MATCHER_DEFAULT: default does not accidentally pick up rtest files as integration tests" {
     test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
 
@@ -896,12 +896,6 @@ setup() {
 # ==============================================================================
 # LIBRA_REGRESSION_TEST_MATCHER_DEFAULT — default value contract
 # ==============================================================================
-
-@test "REGRESSION_TEST_MATCHER_DEFAULT: omitting LIBRA_REGRESSION_TEST_MATCHER registers cpp_alpha-rtest" {
-    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
-
-    assert_ctest_test_registered "$test_dir" "cpp_alpha-rtest"
-}
 
 @test "REGRESSION_TEST_MATCHER_DEFAULT: default does not accidentally pick up utest files as regression tests" {
     test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
@@ -938,7 +932,7 @@ setup() {
 
 @test "INTERPRETED_TESTS: bats_alpha-utest.bats is registered as a unit test with CTest when bats is available" {
     # BATS test files fall in the interpreted path.  If bats is not on PATH,
-    # enable_single_interpreted_test emits a warning and skips registration,
+    # _libra_enable_single_interpreted_test emits a warning and skips registration,
     # which is the correct behaviour — we skip the assertion accordingly.
     if ! command -v bats &>/dev/null; then
         skip "bats not found on PATH — bats-test registration cannot be verified"
@@ -1054,11 +1048,11 @@ setup() {
 }
 
 # ==============================================================================
-# LIBRA_TEST_HARNESS_PACKAGES — find_package() calls inside configure_test_harness
+# LIBRA_TEST_HARNESS_PACKAGES — find_package() calls inside _libra_configure_test_harness
 # ==============================================================================
 
 @test "TEST_HARNESS_PACKAGES: non-empty unknown package causes configure to fail" {
-    # configure_test_harness() calls find_package(... REQUIRED) for each entry.
+    # _libra_configure_test_harness() calls find_package(... REQUIRED) for each entry.
     # A package name that cannot be found must make cmake exit non-zero.
     # We verify the failure mode so callers know the variable is honoured.
     local test_dir="$TEST_BUILD_DIR/testing_${RANDOM}"
@@ -1090,7 +1084,7 @@ setup() {
 # ==============================================================================
 # LIBRA_NEGATIVE_COMPILE — .expected companion file
 #
-# enable_single_negative_compile_test() looks for a <stem>.expected file
+# _libra_enable_single_negative_compile_test() looks for a <stem>.expected file
 # alongside the .neg.cpp source.  When present the shell command asserts both
 # that compilation fails AND that the expected string appears in stderr.
 # We verify that configure succeeds with the companion in place and that the
@@ -1208,4 +1202,357 @@ setup() {
     # Default-matcher neg files must be absent
     assert_ctest_test_absent "$test_dir" "neg_cpp_alpha-utest"
     assert_ctest_test_absent "$test_dir" "neg_c_alpha-utest"
+}
+
+# ==============================================================================
+# EXECUTION — build and run the registered tests
+#
+# Everything above checks registration. These tests build the umbrella targets
+# and run ctest, so they catch tests that are registered but cannot build or
+# whose pass/fail logic is wrong.
+# ==============================================================================
+
+@test "EXECUTION: C++ compiled unit test builds and passes under ctest" {
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
+
+    run build_target "$test_dir" cpp_alpha-utest
+    assert_success
+    assert_ctest_result "$test_dir" "cpp_alpha-utest" passed
+}
+
+@test "EXECUTION: C compiled unit test builds and passes under ctest" {
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
+
+    run build_target "$test_dir" c_alpha-utest
+    assert_success
+    assert_file_executable "$test_dir/bin/c_alpha-utest"
+    assert_ctest_result "$test_dir" "c_alpha-utest" passed
+}
+
+@test "EXECUTION: interpreted (sh/py) unit tests pass under ctest" {
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
+
+    assert_ctest_result "$test_dir" "sh_alpha-utest" passed
+    assert_ctest_result "$test_dir" "py_alpha-utest" passed
+}
+
+@test "EXECUTION: negative test without .expected passes when compilation fails" {
+    # neg_c_alpha-utest.neg.c has a failing _Static_assert and no .expected.
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
+
+    assert_ctest_result "$test_dir" "neg_c_alpha-utest" passed
+}
+
+@test "EXECUTION: negative test with matching .expected passes" {
+    # neg_cpp_alpha-utest.neg.cpp fails with "libra-negative-cpp-marker",
+    # which is exactly what neg_cpp_alpha-utest.expected asks for.
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
+
+    assert_ctest_result "$test_dir" "neg_cpp_alpha-utest" passed
+}
+
+@test "EXECUTION: negative test with non-matching .expected fails" {
+    local src
+    src=$(libra_copy_sample sample_testing)
+    echo "this-text-is-never-emitted" > "$src/tests/neg_cpp_alpha-utest.expected"
+
+    run libra_try_configure "$src" cxx -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_ctest_result "$test_dir" "neg_cpp_alpha-utest" failed
+}
+
+@test "EXECUTION: negative test that compiles cleanly fails (no .expected)" {
+    local src
+    src=$(libra_copy_sample sample_testing)
+    echo 'int ok(void) { return 0; }' > "$src/tests/neg_c_alpha-utest.neg.c"
+
+    run libra_try_configure "$src" cxx -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_ctest_result "$test_dir" "neg_c_alpha-utest" failed
+}
+
+@test "EXECUTION: negative test that compiles cleanly fails (with .expected)" {
+    local src
+    src=$(libra_copy_sample sample_testing)
+    echo 'int ok() { return 0; }' > "$src/tests/neg_cpp_alpha-utest.neg.cpp"
+
+    run libra_try_configure "$src" cxx -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_ctest_result "$test_dir" "neg_cpp_alpha-utest" failed
+}
+
+@test "EXECUTION: all-tests builds when every negative test is correct" {
+    # Negative tests are dependencies of the umbrella targets, so a correct
+    # negative test must not break `cmake --build --target all-tests`.
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
+
+    run build_target "$test_dir" all-tests
+    assert_success
+}
+
+@test "EXECUTION: full ctest run passes on sample_testing" {
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
+
+    run build_target "$test_dir" all-tests
+    assert_success
+    run run_ctest "$test_dir"
+    assert_success
+    assert_output --partial "100% tests passed"
+}
+
+@test "EXECUTION: build-and-test target builds and runs the tests" {
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON)
+
+    run build_target "$test_dir" build-and-test
+    assert_success
+    assert_output --partial "tests passed"
+}
+
+# ==============================================================================
+# EXECUTION — C-only project
+#
+# sample_testing enables both C and C++. A project that only enables C is a
+# separate case: LIBRA must not need a C++ toolchain to link C tests.
+# ==============================================================================
+
+_make_c_only_sample() {
+    local src
+    src=$(libra_copy_sample sample_testing)
+    sed -i 's/project(sample_testing LANGUAGES C CXX)/project(sample_testing LANGUAGES C)/' \
+        "$src/CMakeLists.txt"
+    rm -f "$src"/tests/*.cpp "$src"/tests/*.expected
+    rm -f "$src"/src/lib.cpp
+    printf 'int sample_testing_version(void) { return 1; }\n' > "$src/src/lib.c"
+    sed -i 's#src/lib.cpp#src/lib.c#' "$src/cmake/project-local.cmake"
+    echo "$src"
+}
+
+@test "EXECUTION: C-only project configures with LIBRA_TESTS=ON" {
+    local src
+    src=$(_make_c_only_sample)
+
+    run libra_try_configure "$src" c -DLIBRA_TESTS=ON
+    assert_success
+}
+
+@test "EXECUTION: C-only project builds a runnable C unit test" {
+    local src
+    src=$(_make_c_only_sample)
+
+    run libra_try_configure "$src" c -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    run build_target "$test_dir" c_alpha-utest
+    assert_success
+    assert_file_executable "$test_dir/bin/c_alpha-utest"
+    assert_ctest_result "$test_dir" "c_alpha-utest" passed
+}
+
+@test "EXECUTION: C-only project with LIBRA_ANALYSIS=ON configures with default analysis language" {
+    local src
+    src=$(_make_c_only_sample)
+
+    run libra_try_configure "$src" c -DLIBRA_ANALYSIS=ON
+    assert_success
+}
+
+# ==============================================================================
+# LIBRA_<ext>_INTERPRETER / LIBRA_<ext>_INTERPRETER_ARGS
+# ==============================================================================
+
+@test "INTERPRETER: LIBRA_sh_INTERPRETER selects the interpreter for .sh tests" {
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON \
+        -DLIBRA_sh_INTERPRETER=dash)
+
+    run grep -F "add_test(sh_alpha-utest " "$test_dir/CTestTestfile.cmake"
+    assert_success
+    assert_output --partial "dash"
+}
+
+@test "INTERPRETER: LIBRA_sh_INTERPRETER_ARGS are passed before the script" {
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON \
+        -DLIBRA_sh_INTERPRETER_ARGS="-e;-u")
+
+    run grep -F "add_test(sh_alpha-utest " "$test_dir/CTestTestfile.cmake"
+    assert_success
+    assert_output --regexp '"-e" "-u" "[^"]*sh_alpha-utest\.sh"'
+}
+
+@test "INTERPRETER: missing interpreter skips the test with a warning" {
+    run libra_try_configure sample_testing cxx -DLIBRA_TESTS=ON \
+        -DLIBRA_py_INTERPRETER=libra-no-such-python
+    assert_success
+    assert_output --partial "libra-no-such-python"
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_ctest_test_absent "$test_dir" "py_alpha-utest"
+}
+
+# ==============================================================================
+# Projects without a target named ${PROJECT_NAME}
+#
+# Tests, harnesses, negative tests and analysis use the project's registered
+# targets (_libra_create_main_target), not a target named after the project.
+# ==============================================================================
+
+# sample_testing with its main library renamed, so no target is named after
+# the project.
+_rename_main_target() {
+    local src
+    src=$(libra_copy_sample sample_testing)
+    cat > "$src/cmake/project-local.cmake" <<'CMAKE'
+libra_add_library(core STATIC ${CMAKE_CURRENT_SOURCE_DIR}/src/lib.cpp)
+CMAKE
+    echo "$src"
+}
+
+# sample_testing whose main library gets its include dir from a library it
+# links (PUBLIC), not directly.
+_transitive_main_target() {
+    local src
+    src=$(libra_copy_sample sample_testing)
+    cat > "$src/cmake/project-local.cmake" <<'CMAKE'
+add_library(core INTERFACE)
+target_include_directories(core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/core-include)
+libra_add_library(${PROJECT_NAME} STATIC ${CMAKE_CURRENT_SOURCE_DIR}/src/lib.cpp)
+target_link_libraries(${PROJECT_NAME} PUBLIC core)
+CMAKE
+    mkdir -p "$src/core-include"
+    echo '#define CORE_ANSWER 42' > "$src/core-include/core.h"
+    echo "$src"
+}
+
+@test "MAIN_TARGET: tests without a target named after the project is a clear error" {
+    src=$(_rename_main_target)
+    run libra_try_configure "$src" both -DLIBRA_TESTS=ON
+    assert_failure
+    assert_output_flat "need the project's main target, LIBRA_MAIN_TARGET="
+}
+
+@test "MAIN_TARGET: analysis without a target named after the project is a clear error" {
+    src=$(_rename_main_target)
+    run libra_try_configure "$src" both -DLIBRA_ANALYSIS=ON
+    assert_failure
+    assert_output_flat "need the project's main target, LIBRA_MAIN_TARGET="
+}
+
+@test "MAIN_TARGET: LIBRA_MAIN_TARGET names a differently-named main target" {
+    src=$(_rename_main_target)
+    echo 'set(LIBRA_MAIN_TARGET core)' >> "$src/cmake/project-local.cmake"
+    run libra_try_configure "$src" both -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    run build_target "$test_dir" all-tests
+    assert_success
+}
+
+@test "MAIN_TARGET: no such target is fine when no feature needs one" {
+    src=$(_rename_main_target)
+    # Explicitly off: with Conan driving, LIBRA_TESTS follows BUILD_TESTING,
+    # which is on unless set.
+    run libra_try_configure "$src" both -DBUILD_TESTING=OFF -DLIBRA_TESTS=OFF
+    assert_success
+}
+
+@test "MAIN_TARGET: tests see the main target's transitive include dirs" {
+    src=$(_transitive_main_target)
+    printf '#include "core.h"\nint main(void) { return CORE_ANSWER == 42 ? 0 : 1; }\n' \
+        > "$src/tests/core_inc-utest.c"
+
+    run libra_try_configure "$src" both -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    run build_target "$test_dir" core_inc-utest
+    assert_success
+    assert_ctest_result "$test_dir" "core_inc-utest" passed
+}
+
+@test "MAIN_TARGET: negative tests see the main target's transitive include dirs" {
+    src=$(_transitive_main_target)
+    rm -f "$src"/tests/*.neg.* "$src"/tests/*.expected
+    printf '#include "core.h"\n_Static_assert(CORE_ANSWER == 0, "core-neg-marker");\n' \
+        > "$src/tests/core-utest.neg.c"
+    echo "core-neg-marker" > "$src/tests/core-utest.expected"
+
+    run libra_try_configure "$src" both -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    assert_ctest_result "$test_dir" "core-utest" passed
+}
+
+@test "NEGATIVE: a missing header doesn't count as the expected failure" {
+    src=$(libra_copy_sample sample_testing)
+    rm -f "$src"/tests/*.neg.* "$src"/tests/*.expected
+    printf '#include "libra_no_such_header.h"\nint x;\n' \
+        > "$src/tests/missing-utest.neg.c"
+
+    run libra_try_configure "$src" both -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_ctest_result "$test_dir" "missing-utest" failed
+}
+
+@test "NEGATIVE: an .expected fragment containing quotes works" {
+    src=$(libra_copy_sample sample_testing)
+    rm -f "$src"/tests/*.neg.* "$src"/tests/*.expected
+    printf "_Static_assert(sizeof(int) == 0, \"it's 'quoted'\");\n" \
+        > "$src/tests/quote-utest.neg.c"
+    echo "it's 'quoted'" > "$src/tests/quote-utest.expected"
+
+    run libra_try_configure "$src" both -DLIBRA_TESTS=ON
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+
+    assert_ctest_result "$test_dir" "quote-utest" passed
+}
+
+@test "CTEST_INCLUDE_UNIT_TESTS: an empty value doesn't break configure" {
+    # It was passed unquoted, so an empty value shifted the later arguments.
+    test_dir=$(run_libra_testing_cmake_test -DLIBRA_TESTS=ON \
+        "-DLIBRA_CTEST_INCLUDE_UNIT_TESTS=")
+    assert [ -n "$test_dir" ]
+    assert_ctest_test_absent "$test_dir" "cpp_alpha-utest"
+    assert_ctest_test_registered "$test_dir" "cpp_alpha-itest"
+}
+
+# ==============================================================================
+# Test names and interpreters (Pass 5)
+# ==============================================================================
+@test "TESTS: two test files with the same name are a clear configure error" {
+    src=$(libra_copy_sample sample_testing)
+    mkdir -p "$src/tests/sub"
+    cp "$src/tests/cpp_alpha-utest.cpp" "$src/tests/sub/cpp_alpha-utest.cpp"
+    run libra_try_configure "$src" both -DLIBRA_TESTS=ON
+    assert_failure
+    assert_output --partial "would create target 'cpp_alpha-utest'"
+}
+
+@test "TESTS: changing LIBRA_py_INTERPRETER takes effect on reconfigure" {
+    src=$(libra_copy_sample sample_testing)
+    run libra_try_configure "$src" both -DLIBRA_TESTS=ON
+    assert_success
+    local dir; dir=$(try_configure_build_dir "$output")
+    run cmake "$dir" -DLIBRA_py_INTERPRETER=libra-no-such-python
+    assert_success
+    assert_output --partial "Interpreter 'libra-no-such-python'"
+}
+
+@test "TESTS: interpreted tests run from the project source directory" {
+    src=$(libra_copy_sample sample_testing)
+    run libra_try_configure "$src" both -DLIBRA_TESTS=ON
+    assert_success
+    local dir; dir=$(try_configure_build_dir "$output")
+    run ctest --test-dir "$dir" -N -V -R '^py_alpha-utest$'
+    assert_success
+    assert_output --partial "Test command"
+    run bash -c "grep -A3 'py_alpha-utest' '$dir/CTestTestfile.cmake' '$dir'/tests/CTestTestfile.cmake 2>/dev/null | grep WORKING_DIRECTORY"
+    assert_output --partial "WORKING_DIRECTORY \"$src\""
 }

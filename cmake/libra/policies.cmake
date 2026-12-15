@@ -1,7 +1,7 @@
 #
 # Copyright 2025 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier: MIT
+# SPDX-License-Identifier: MIT
 #
 cmake_policy(SET CMP0028 NEW) # ENABLE CMP0028: Double colon in target name
 # means ALIAS or IMPORTED target.

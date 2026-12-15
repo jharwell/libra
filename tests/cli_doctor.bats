@@ -113,3 +113,55 @@ setup() {
     assert_failure
     assert_output --partial "CMakeLists.txt"
 }
+
+# ==============================================================================
+# Version checks and preset validation
+# ==============================================================================
+
+# Put a fake TOOL on PATH that prints VERSION_LINE for --version.
+_fake_tool() {
+    local bin="$BATS_TEST_TMPDIR/fakebin"
+    mkdir -p "$bin"
+    printf '#!/bin/sh\necho "%s"\n' "$2" > "$bin/$1"
+    chmod +x "$bin/$1"
+    export PATH="$bin:$PATH"
+}
+
+@test "DOCTOR: cmake below the minimum version is an error" {
+    _fake_tool cmake "cmake version 3.20.0"
+    run_clibra doctor
+    assert_failure
+    assert_output --partial "found 3.20.0"
+}
+
+@test "DOCTOR: minimum version is printed as a version" {
+    _fake_tool cmake "cmake version 3.20.0"
+    run_clibra doctor
+    assert_output --partial "need >= 3.31.0"
+}
+
+@test "DOCTOR: two-part versions are accepted" {
+    _fake_tool cmake "cmake version 4.1"
+    run_clibra doctor
+    assert_success
+    assert_output --regexp "cmake -> .* >= 3.31.0"
+}
+
+@test "DOCTOR: distro-suffixed versions are parsed" {
+    _fake_tool g++ "g++ (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0"
+    run_clibra doctor
+    assert_output --regexp "g\+\+ -> .* >= 9.0.0"
+}
+
+@test "DOCTOR: an optional tool below its minimum is reported" {
+    _fake_tool cppcheck "Cppcheck 1.90"
+    run_clibra doctor
+    assert_output --partial "found 1.90.0"
+}
+
+@test "DOCTOR: invalid CMakeUserPresets.json is an error" {
+    echo "{" > CMakeUserPresets.json
+    run_clibra doctor
+    assert_failure
+    assert_output --partial "CMakeUserPresets.json is not valid JSON"
+}

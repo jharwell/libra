@@ -127,3 +127,36 @@ setup() {
     run_clibra docs --preset no_such_preset_xyzzy
     assert_failure
 }
+
+# ==============================================================================
+# --target and unavailable targets
+# ==============================================================================
+
+@test "DOCS: build --target api builds only apidoc" {
+    run_clibra --dry-run docs build --target api
+    assert_success
+    assert_output --partial "--target apidoc"
+    refute_output --partial "--target sphinxdoc"
+}
+
+@test "DOCS: build --target sphinx builds only sphinxdoc" {
+    run_clibra --dry-run docs build --target sphinx
+    assert_success
+    assert_output --partial "--target sphinxdoc"
+    refute_output --partial "--target apidoc"
+}
+
+@test "DOCS: build with no --target still builds Sphinx when Doxygen is missing" {
+    # Documented: apidoc and sphinxdoc are built independently, so a
+    # Sphinx-only project works.
+    skip_if_tool_missing sphinx-build
+    if command -v doxygen > /dev/null; then
+        skip "needs doxygen to be absent"
+    fi
+    mkdir -p docs
+    printf 'project = "x"\n' > docs/conf.py
+    printf 'x\n=\n' > docs/index.rst
+
+    run_clibra --preset docs docs build $CLI_CMAKE_DEFINES
+    assert_success
+}

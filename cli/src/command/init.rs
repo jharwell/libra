@@ -77,6 +77,19 @@ pub fn run(ctx: &runner::Context, args: InitArgs) -> anyhow::Result<()> {
         ctx.dry_run,
     )?;
 
+    // Not overwritten even with --force: it's the developer's own file, and
+    // the only thing init would put there is the default preset.
+    if path::Path::new("CMakeUserPresets.json").exists() {
+        info!("Keeping existing CMakeUserPresets.json");
+    } else {
+        write_template(
+            path::Path::new("CMakeUserPresets.json"),
+            cmake::cmakeuserpresets_template(),
+            false,
+            ctx.dry_run,
+        )?;
+    }
+
     if !ctx.dry_run {
         std::fs::create_dir_all("cmake")?;
     }
@@ -95,6 +108,34 @@ pub fn run(ctx: &runner::Context, args: InitArgs) -> anyhow::Result<()> {
                 std::fs::create_dir_all(d)?;
             }
         }
+    }
+
+    // A library with no sources can't be generated, so give a fresh scaffold
+    // a placeholder (only if src/ has no C++ sources yet).
+    let has_sources = std::fs::read_dir("src")
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .any(|e| e.path().extension().is_some_and(|x| x == "cpp"))
+        })
+        .unwrap_or(false);
+    if !has_sources {
+        let (header, source) = cmake::starter_sources(&args.name);
+        let inc_dir = path::Path::new("include").join(&args.name);
+        if !ctx.dry_run {
+            std::fs::create_dir_all(&inc_dir)?;
+        }
+        write_template(
+            &inc_dir.join(format!("{}.hpp", args.name)),
+            &header,
+            args.force,
+            ctx.dry_run,
+        )?;
+        write_template(
+            &path::Path::new("src").join(format!("{}.cpp", args.name)),
+            &source,
+            args.force,
+            ctx.dry_run,
+        )?;
     }
 
     debug!("End");

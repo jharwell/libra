@@ -232,3 +232,49 @@ EOF
     assert_failure
     assert_output --partial "'vendor.libra' is not an object"
 }
+
+# ==============================================================================
+# Dry-run safety and presets without cache variables
+# ==============================================================================
+
+@test "PRESET: default --dry-run does not create CMakeUserPresets.json" {
+    rm -f CMakeUserPresets.json
+    run_clibra --dry-run --preset debug preset default
+    assert_success
+    assert_file_not_exists CMakeUserPresets.json
+}
+
+@test "PRESET: default --dry-run does not modify CMakeUserPresets.json" {
+    echo '{"version": 6}' > CMakeUserPresets.json
+    run_clibra --dry-run --preset debug preset default
+    assert_success
+    run cat CMakeUserPresets.json
+    assert_output '{"version": 6}'
+}
+
+# A preset with no cacheVariables anywhere in its chain is still a preset.
+_add_plain_preset() {
+    cat > CMakeUserPresets.json <<'JSON'
+{
+  "version": 6,
+  "configurePresets": [
+    {"name": "plain", "generator": "Unix Makefiles",
+     "binaryDir": "${sourceDir}/build/plain"}
+  ]
+}
+JSON
+}
+
+@test "PRESET: show works for a preset with no cacheVariables" {
+    _add_plain_preset
+    run_clibra --preset plain preset show
+    assert_success
+    refute_output --partial "No such preset"
+}
+
+@test "PRESET: default works for a preset with no cacheVariables" {
+    _add_plain_preset
+    run_clibra --preset plain preset default
+    assert_success
+    refute_output --partial "No such preset"
+}

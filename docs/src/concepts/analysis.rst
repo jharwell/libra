@@ -9,8 +9,9 @@ Static analysis
 LIBRA makes static analysis nearly zero-configuration: enable
 :cmake:variable:`LIBRA_ANALYSIS` and the targets appear automatically
 for every tool found on ``PATH``. This page explains the design
-decisions behind that behaviour. For the target reference and the
-mechanics of header coverage, see :ref:`reference/targets`.
+decisions behind that behaviour. For task-oriented recipes, see
+:ref:`cookbook/analysis`; for the target reference and the mechanics of
+header coverage, see :ref:`reference/targets/analysis`.
 
 How LIBRA configures analysis
 =============================

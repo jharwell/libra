@@ -83,17 +83,33 @@ fn emit_target_group(out: &mut String, category: &str, items: &[Target]) {
 }
 
 /// Run command output through less, so that (a) if the content is > screen size
-/// it handles nicely, and (b) color/bolding etc get preserved.
+/// it handles nicely, and (b) color/bolding etc get preserved. When stdout
+/// isn't a terminal (piped, CI) or less isn't installed, print directly.
 pub fn run_paged(output: &str) -> anyhow::Result<()> {
-    use std::io::Write;
+    use std::io::{IsTerminal, Write};
     use std::process::{Command, Stdio};
 
-    let mut child = Command::new("less")
+    let print_plain = || -> anyhow::Result<()> {
+        std::io::stdout().write_all(output.as_bytes())?;
+        Ok(())
+    };
+    if !std::io::stdout().is_terminal() {
+        return print_plain();
+    }
+
+    let spawned = Command::new("less")
         .arg("-r") // ANSI colors
         .arg("-F") // exit if output fits on one screen
         .arg("-X") // don't clear screen on exit
         .stdin(Stdio::piped())
-        .spawn()?;
+        .spawn();
+    let mut child = match spawned {
+        Ok(c) => c,
+        Err(e) => {
+            debug!("less unavailable ({e}); printing directly");
+            return print_plain();
+        }
+    };
 
     if let Some(stdin) = child.stdin.take() {
         let mut stdin = stdin;
@@ -210,7 +226,7 @@ fn parse_cmake_cache(
     if !bdir.exists() {
         anyhow::bail!(
             "Build directory '{}' does not exist for preset '{preset}'.\n\
-Run 'libra build --preset {preset}' first.",
+Run 'clibra build --preset {preset}' first.",
             bdir.display()
         );
     }
@@ -247,6 +263,10 @@ Run 'libra build --preset {preset}' first.",
         // format is: VAR:TYPE=value
         if let Some((key_type, value)) = line.split_once('=') {
             let key = key_type.split(':').next().unwrap_or(key_type);
+            // <VAR>-ADVANCED entries are CMake bookkeeping, not settings.
+            if key.ends_with("-ADVANCED") {
+                continue;
+            }
             if key.starts_with("CMAKE_") && CMAKE_INTERESTING.contains(&key) {
                 trace!("Found CMake variable {}={}", key, value);
                 cmake_items.push((key.to_string(), value.to_string()));

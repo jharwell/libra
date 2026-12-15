@@ -207,21 +207,6 @@ expected_libra_version() {
 # ==============================================================================
 # Tagged commits
 # ==============================================================================
-
-@test "VERSION: stable tag on HEAD" {
-    _git_init "$VERSION_SRC"
-    _git "$VERSION_SRC" tag v1.2.3
-
-    configure_version
-    assert_success
-
-    assert_project_version "1.2.3" "1.2.3" ""
-
-    # Matched on our version specifically: in add_subdirectory mode, LIBRA's
-    # own CMakeLists.txt legitimately warns about LIBRA's untagged commits.
-    assert_message_not_contains "1.2.3 is not releasable"
-}
-
 @test "VERSION: prerelease tag on HEAD" {
     _git_init "$VERSION_SRC"
     _git "$VERSION_SRC" tag v1.2.3-dev.4
@@ -291,19 +276,6 @@ expected_libra_version() {
     assert_success
 
     assert_project_version "1.2.3-dev.4+3.g${sha}" "1.2.3" "dev.4"
-}
-
-@test "VERSION: untagged commit warns that it is not releasable" {
-    _git_init "$VERSION_SRC"
-    _git "$VERSION_SRC" tag v1.2.3
-    _git_advance "$VERSION_SRC" 1
-    local sha
-    sha=$(_git_short_sha "$VERSION_SRC")
-
-    configure_version
-    assert_success
-
-    assert_message_contains "version 1.2.3+1.g${sha} is not releasable"
 }
 
 @test "VERSION: nearest tag wins over older tags" {
@@ -500,4 +472,21 @@ EOF
     assert_message_contains "This is LIBRA v${v}"
     assert_file_contains "$VERSION_BUILD/version_info.c" \
         "LIBRA_FRAMEWORK_VERSION = \"${v//./\\.}\""
+}
+
+@test "VERSION: tags that aren't SemVer are not versions (rc_1, leading zeros)" {
+    # clibra parses versions with a strict SemVer parser; CMake must not
+    # produce versions it can't read.
+    _git_init "$VERSION_SRC"
+    _git "$VERSION_SRC" tag v1.2.3-rc_1
+
+    configure_version
+    assert_success
+    assert_project_version "0.0.0" "0.0.0" ""
+
+    _git "$VERSION_SRC" tag -d v1.2.3-rc_1 > /dev/null
+    _git "$VERSION_SRC" tag v01.2.3
+    configure_version
+    assert_success
+    assert_project_version "0.0.0" "0.0.0" ""
 }

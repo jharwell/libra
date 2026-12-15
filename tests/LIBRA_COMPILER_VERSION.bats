@@ -288,3 +288,14 @@ setup() {
 
     assert_failure
 }
+
+@test "COMPILER_VERSION: ID must match exactly, not as a substring" {
+    # Clang must not match AppleClang, Intel must not match IntelLLVM; here
+    # 'GN' must not match GNU.
+    COMPILER_TYPE=gnu
+    run libra_try_configure sample_build_info c -DLIBRA_TEST_LANGUAGE=C \
+        -DLIBRA_TEST_REQUIRE_COMPILER_ID=GN \
+        -DLIBRA_TEST_REQUIRE_COMPILER_VERSION=9999 \
+        -DLIBRA_TEST_REQUIRE_COMPILER_LANG=C
+    assert_success
+}

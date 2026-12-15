@@ -9,13 +9,10 @@
 #   libra_add_component_library() -- defines a component as a separate library
 #   libra_check_components()      -- verifies requested components are present
 #
-# Also verifies that the deprecated wrapper names (libra_register_*) still
-# work and emit DEPRECATION warnings.
-#
 # Observable strategy:
 #   - Configure-time: cmake exits 0 and assert_* calls in project-local.cmake pass
 #   - Install-time:   cmake --install and file presence checks
-#   - Status output:  captured cmake output for deprecation and STATUS messages
+#   - Status output:  captured cmake output for STATUS messages
 #
 
 load test_helpers
@@ -189,12 +186,6 @@ run_libra_cmake_install_test() {
 # libra_add_component_library — configure-time
 # ==============================================================================
 
-@test "COMPONENTS: library strategy configures without error" {
-    test_dir=$(run_libra_cmake_sample_test "sample_components" \
-        -DLIBRA_TEST_COMPONENT_STRATEGY=library)
-    assert [ -n "$test_dir" ]
-}
-
 @test "COMPONENTS: library strategy creates <target>_networking library target" {
     test_dir=$(run_libra_cmake_sample_test "sample_components" \
         -DLIBRA_TEST_COMPONENT_STRATEGY=library)
@@ -257,53 +248,6 @@ run_libra_cmake_install_test() {
 }
 
 # ==============================================================================
-# Deprecated wrapper names — must still work and emit DEPRECATION
-# ==============================================================================
-
-@test "DEPRECATED: libra_register_target_for_install emits DEPRECATION warning" {
-    run_libra_cmake_install_test "sample_keywords" \
-        -DLIBRA_TEST_USE_DEPRECATED_NAMES=ON
-
-    assert_success
-    assert_output --partial "deprecated"
-    assert_output --partial "libra_register_target_for_install"
-}
-
-@test "DEPRECATED: libra_register_headers_for_install emits DEPRECATION warning" {
-    run_libra_cmake_install_test "sample_keywords" \
-        -DLIBRA_TEST_USE_DEPRECATED_NAMES=ON
-
-    assert_success
-    assert_output --partial "deprecated"
-    assert_output --partial "libra_register_headers_for_install"
-}
-
-@test "DEPRECATED: libra_register_extra_configs_for_install emits DEPRECATION warning" {
-    run_libra_cmake_install_test "sample_keywords" \
-        -DLIBRA_TEST_USE_DEPRECATED_NAMES=ON
-
-    assert_success
-    assert_output --partial "deprecated"
-    assert_output --partial "libra_register_extra_configs_for_install"
-}
-
-@test "DEPRECATED: libra_component_register_as_lib emits DEPRECATION warning" {
-    run_libra_cmake_install_test "sample_components" \
-        -DLIBRA_TEST_USE_DEPRECATED_NAMES=ON
-
-    assert_success
-    assert_output --partial "deprecated"
-    assert_output --partial "libra_component_register_as_lib"
-}
-
-@test "DEPRECATED: deprecated wrappers still configure successfully" {
-    run_libra_cmake_install_test "sample_keywords" \
-        -DLIBRA_TEST_USE_DEPRECATED_NAMES=ON
-
-    assert_success
-}
-
-# ==============================================================================
 # Error cases
 # ==============================================================================
 
@@ -312,6 +256,7 @@ run_libra_cmake_install_test() {
         -DLIBRA_TEST_INSTALL_BAD_TARGET=ON
 
     assert_failure
+    assert_output --partial "libra_install_target: Target 'nonexistent' does not exist"
 }
 
 @test "COMPONENTS: libra_add_component_library without REGEX causes FATAL_ERROR" {
@@ -319,4 +264,104 @@ run_libra_cmake_install_test() {
         -DLIBRA_TEST_COMPONENT_MISSING_REGEX=ON
 
     assert_failure
+}
+
+# ==============================================================================
+# libra_install_files / libra_install_dir
+# ==============================================================================
+
+@test "INSTALL_FILES: installs each listed file" {
+    run_libra_cmake_install_test "sample_keywords" -DLIBRA_TEST_INSTALL_FILES=PLAIN
+    assert_success
+    build_and_install "$INSTALL_TEST_DIR"
+
+    assert_file_exists "$INSTALL_TEST_DIR/install/share/libra-test/one.txt"
+    assert_file_exists "$INSTALL_TEST_DIR/install/share/libra-test/two.txt"
+}
+
+@test "INSTALL_FILES: RENAME installs a single file under the new name" {
+    run_libra_cmake_install_test "sample_keywords" -DLIBRA_TEST_INSTALL_FILES=RENAME
+    assert_success
+    build_and_install "$INSTALL_TEST_DIR"
+
+    assert_file_exists "$INSTALL_TEST_DIR/install/share/libra-test/renamed.txt"
+    assert_file_not_exists "$INSTALL_TEST_DIR/install/share/libra-test/one.txt"
+}
+
+@test "INSTALL_FILES: RENAME with more than one file is an error" {
+    run_libra_cmake_install_test "sample_keywords" -DLIBRA_TEST_INSTALL_FILES=RENAME_MULTI
+    assert_failure
+    assert_output --partial "RENAME requires exactly one file"
+}
+
+@test "INSTALL_FILES: passing a directory is an error" {
+    run_libra_cmake_install_test "sample_keywords" -DLIBRA_TEST_INSTALL_FILES=FILES_GIVEN_DIR
+    assert_failure
+    assert_output --partial "libra_install_files"
+}
+
+@test "INSTALL_DIR: installs the directory contents" {
+    run_libra_cmake_install_test "sample_keywords" -DLIBRA_TEST_INSTALL_FILES=DIR
+    assert_success
+    build_and_install "$INSTALL_TEST_DIR"
+
+    run bash -c "find '$INSTALL_TEST_DIR/install/share/libra-test' -name three.txt"
+    assert_success
+    assert_output --partial "three.txt"
+}
+
+@test "INSTALL_DIR: passing a file is an error" {
+    run_libra_cmake_install_test "sample_keywords" -DLIBRA_TEST_INSTALL_FILES=DIR_GIVEN_FILE
+    assert_failure
+    assert_output --partial "libra_install_dir"
+}
+
+# ==============================================================================
+# uninstall
+# ==============================================================================
+
+@test "UNINSTALL: uninstall removes files recorded by install" {
+    test_dir=$(run_libra_cmake_sample_test "sample_keywords")
+    build_and_install "$test_dir"
+    local lib="$test_dir/install/${INSTALL_LIBDIR}/libmylib.a"
+    assert_file_exists "$lib"
+
+    run build_target "$test_dir" uninstall
+    assert_success
+    assert_file_not_exists "$lib"
+}
+
+@test "UNINSTALL: a project's own uninstall target is kept" {
+    src=$(libra_copy_sample sample_keywords)
+    echo 'add_custom_target(uninstall COMMAND ${CMAKE_COMMAND} -E echo libra-test-own-uninstall)' \
+        >> "$src/cmake/project-local.cmake"
+    run libra_try_configure "$src" cxx
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    run build_target "$test_dir" uninstall
+    assert_success
+    assert_output --partial "libra-test-own-uninstall"
+}
+
+@test "UNINSTALL: installed paths with spaces are removed" {
+    src=$(libra_copy_sample sample_keywords)
+    echo 'file(WRITE "${CMAKE_BINARY_DIR}/a b.txt" "x")
+install(FILES "${CMAKE_BINARY_DIR}/a b.txt" DESTINATION share)' \
+        >> "$src/cmake/project-local.cmake"
+    run libra_try_configure "$src" cxx
+    assert_success
+    test_dir=$(try_configure_build_dir "$output")
+    build_and_install "$test_dir"
+    assert_file_exists "$test_dir/install/share/a b.txt"
+
+    run build_target "$test_dir" uninstall
+    assert_success
+    assert_file_not_exists "$test_dir/install/share/a b.txt"
+}
+
+@test "INSTALL: config files follow CMAKE_INSTALL_LIBDIR" {
+    test_dir=$(run_libra_cmake_sample_test "sample_keywords" -DCMAKE_INSTALL_LIBDIR=lib64)
+    build_and_install "$test_dir"
+    assert_file_exists "$test_dir/install/lib64/cmake/mylib/mylib-config.cmake"
+    assert_file_exists "$test_dir/install/lib64/cmake/mylib/mylib-exports.cmake"
 }

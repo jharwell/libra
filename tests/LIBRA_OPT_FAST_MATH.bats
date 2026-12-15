@@ -121,3 +121,34 @@ setup() {
 
     assert_compile_flag_absent "$test_dir" "cxx" "-ffast-math"
 }
+
+# ==============================================================================
+# Default, cache persistence, reconfiguration
+#
+# Every sibling LIBRA_OPT_* option has these; FAST_MATH is documented as a
+# CACHE BOOL defaulting to OFF.
+# ==============================================================================
+
+@test "OPT_FAST_MATH: defaults to OFF in the cache" {
+    COMPILER_TYPE=gnu
+    test_dir=$(run_libra_cmake_test "c")
+
+    assert_cache_value "$test_dir" "LIBRA_OPT_FAST_MATH" "OFF"
+}
+
+@test "OPT_FAST_MATH: value persists across reconfiguration" {
+    COMPILER_TYPE=gnu
+    test_dir=$(run_libra_cmake_test "c" -DLIBRA_OPT_FAST_MATH=ON)
+
+    reconfigure_libra_test "$test_dir" "c"
+    assert_cache_value "$test_dir" "LIBRA_OPT_FAST_MATH" "ON"
+    assert_compile_flag_present "$test_dir" "c" "-ffast-math"
+}
+
+@test "OPT_FAST_MATH: can be turned off on reconfiguration" {
+    COMPILER_TYPE=gnu
+    test_dir=$(run_libra_cmake_test "c" -DLIBRA_OPT_FAST_MATH=ON)
+
+    reconfigure_libra_test "$test_dir" "c" -DLIBRA_OPT_FAST_MATH=OFF
+    assert_compile_flag_absent "$test_dir" "c" "-ffast-math"
+}

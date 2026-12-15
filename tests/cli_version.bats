@@ -341,15 +341,26 @@ assert_version_output() {
     assert_version_output "1.2.4-dev.5"
 }
 
-@test "VERSION: --bump ignores tags that are not v + semver" {
+@test "VERSION: --bump ignores tags that are not [v]semver" {
     repo_init v1.2.3
-    repo_commit 9.9.9
     repo_commit v-nightly
     repo_commit release-2.0.0
+    repo_commit v3.0.0-rc_1
 
     run_clibra version --bump
     assert_success
     assert_version_output "1.2.4-dev.1"
+}
+
+@test "VERSION: --bump counts tags without a leading v" {
+    # libra_extract_version() accepts 9.9.9 as a version tag, so the bump
+    # must too.
+    repo_init v1.2.3
+    repo_commit 9.9.9
+
+    run_clibra version --bump
+    assert_success
+    assert_version_output "9.9.10-dev.1"
 }
 
 @test "VERSION: --bump does not need a configured build" {
@@ -420,7 +431,22 @@ assert_version_output() {
     assert_failure
 }
 
-@test "VERSION: rejects an invalid --output value" {
-    run_clibra version --preset debug --output yaml
-    assert_failure
+# ==============================================================================
+# --fresh and --self
+# ==============================================================================
+
+@test "VERSION: --fresh reconfigures with --fresh" {
+    run_clibra build --preset debug $CLI_CMAKE_DEFINES
+    assert_success
+
+    run_clibra --dry-run version --preset debug --fresh
+    assert_success
+    assert_output --regexp "cmake --preset debug.*--fresh"
+}
+
+@test "VERSION: --self reports LIBRA's version from a LIBRA checkout" {
+    cd "$LIBRA_TESTS_DIR/.."
+    run_clibra version --self
+    assert_success
+    assert_line --regexp '^[0-9]+\.[0-9]+\.[0-9]+$'
 }

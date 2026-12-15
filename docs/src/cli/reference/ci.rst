@@ -40,18 +40,30 @@ CMake equivalent
    makes the CI sequence explicit, reproducible, and usable directly with
    ``cmake --workflow`` without the CLI:
 
+   Workflow steps only take ``type`` and ``name``, so build targets go on
+   separate build presets that the steps refer to. This matches the
+   fallback sequence above:
+
    .. code-block:: json
 
       {
+        "buildPresets": [
+          { "name": "ci-tests", "configurePreset": "ci",
+            "targets": ["all-tests"] },
+          { "name": "ci-coverage", "configurePreset": "ci",
+            "targets": ["gcovr-check"] }
+        ],
+        "testPresets": [
+          { "name": "ci", "configurePreset": "ci" }
+        ],
         "workflowPresets": [
           {
             "name": "ci",
             "steps": [
               { "type": "configure", "name": "ci" },
-              { "type": "build",     "name": "ci" },
+              { "type": "build",     "name": "ci-tests" },
               { "type": "test",      "name": "ci" },
-              { "type": "build",     "name": "ci",
-                "targets": ["gcovr-check"] }
+              { "type": "build",     "name": "ci-coverage" }
             ]
           }
         ]

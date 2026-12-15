@@ -1,7 +1,7 @@
 #
 # Copyright 2026 John Harwell, All rights reserved.
 #
-# SPDX-License Identifier: MIT
+# SPDX-License-Identifier: MIT
 #
 function(assert_true VAR)
   if(NOT ${VAR})

@@ -26,46 +26,27 @@ if(LIBRA_TEST_COMPONENT_MISSING_REGEX)
   return()
 endif()
 
-if(LIBRA_TEST_USE_DEPRECATED_NAMES)
-  libra_component_register_as_lib(
-    TARGET
-    sample_components
-    SOURCES
-    "${ALL_SRC}"
-    COMPONENT
-    networking
-    REGEX
-    "net_.*\\.cpp")
-  libra_add_library(
-    NAME
-    sample_components
-    ${NET_SRC}
-    ${SERIAL_SRC}
-    ${CMAKE_BINARY_DIR}/core.cpp)
-else()
-  # Default: library strategy
-  libra_add_component_library(
-    TARGET
-    sample_components
-    COMPONENT
-    networking
-    SOURCES
-    ${ALL_SRC}
-    REGEX
-    "net_.*\\.cpp")
+libra_add_component_library(
+  TARGET
+  sample_components
+  COMPONENT
+  networking
+  SOURCES
+  ${ALL_SRC}
+  REGEX
+  "net_.*\\.cpp")
 
-  libra_add_component_library(
-    TARGET
-    sample_components
-    COMPONENT
-    serialization
-    SOURCES
-    ${ALL_SRC}
-    REGEX
-    "serial_.*\\.cpp")
+libra_add_component_library(
+  TARGET
+  sample_components
+  COMPONENT
+  serialization
+  SOURCES
+  ${ALL_SRC}
+  REGEX
+  "serial_.*\\.cpp")
 
-  libra_add_library(NAME sample_components ${CMAKE_BINARY_DIR}/core.cpp)
-endif()
+libra_add_library(NAME sample_components ${CMAKE_BINARY_DIR}/core.cpp)
 
 libra_configure_exports(sample_components)
 libra_install_target(sample_components)
@@ -76,8 +57,6 @@ libra_install_copyright(
 assert_target_exists(sample_components)
 assert_true(sample_components_networking_FOUND)
 
-if(NOT LIBRA_TEST_USE_DEPRECATED_NAMES)
-  assert_true(sample_components_serialization_FOUND)
-endif()
+assert_true(sample_components_serialization_FOUND)
 
 assert_file_exists("${CMAKE_BINARY_DIR}/sample_components-config.cmake")
