@@ -32,6 +32,7 @@ function(_libra_find_formatting_tools)
           clang-format-19
           clang-format-18
           clang-format-17
+          clang-format
     PATHS "${clang_format_DIR}")
 
   if(NOT clang_format_EXECUTABLE)

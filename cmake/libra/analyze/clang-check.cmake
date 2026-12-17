@@ -52,11 +52,11 @@ function(_libra_register_clang_check ANALYSIS_TARGET TARGET JOB)
         COMMAND
           ${clang_check_EXECUTABLE} -analyze ${JOB_ARGS} ${STD_ARGS}
           --extra-arg=-Wno-unknown-warning-option --extra-arg=-Werror
-          --extra-arg="-Xanalyzer" --extra-arg="-analyzer-output=text"
+          --extra-arg=-Xanalyzer --extra-arg=-analyzer-output=text
           ${EXTRACTED_ARGS} ${file}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         COMMENT "Running ${clang_check_NAME} with compdb on ${file}, JOB=${JOB}"
-      )
+        COMMAND_EXPAND_LISTS VERBATIM)
     else()
       if(LIBRA_CLANG_TOOLS_USE_FIXED_DB)
         add_custom_target(
@@ -69,18 +69,18 @@ function(_libra_register_clang_check ANALYSIS_TARGET TARGET JOB)
           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
           COMMENT
             "Running ${clang_check_NAME} without compdb on ${file}, JOB=${JOB} (fixed compdb)"
-        )
+          COMMAND_EXPAND_LISTS VERBATIM)
       else()
         add_custom_target(
           ${ANALYSIS_TARGET}-${file_target}
           COMMAND
-            ${clang_check_EXECUTABLE} -analyze ${JOB_ARGS} --extra-arg="-Xanalyzer"
-            --extra-arg="-analyzer-output=text" ${EXTRACTED_ARGS} ${STD_ARGS}
+            ${clang_check_EXECUTABLE} -analyze ${JOB_ARGS} --extra-arg=-Xanalyzer
+            --extra-arg=-analyzer-output=text ${EXTRACTED_ARGS} ${STD_ARGS}
             --extra-arg=-Wno-unknown-warning-option --extra-arg=-Werror ${file}
           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
           COMMENT
             "Running ${clang_check_NAME} without compdb on ${file}, JOB=${JOB} (--extra-arg)"
-        )
+          COMMAND_EXPAND_LISTS VERBATIM)
       endif()
     endif()
     add_dependencies(${ANALYSIS_TARGET} ${ANALYSIS_TARGET}-${file_target})

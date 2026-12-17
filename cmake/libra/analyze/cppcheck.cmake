@@ -87,7 +87,8 @@ function(_libra_register_cppcheck ANALYSIS_TARGET TARGET)
           --inline-suppr ${_suppr_args} ${_ignore_args}
           ${LIBRA_CPPCHECK_EXTRA_ARGS} --error-exitcode=1 ${file}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running ${cppcheck_EXECUTABLE} without compdb on ${file}")
+        COMMENT "Running ${cppcheck_EXECUTABLE} without compdb on ${file}"
+        COMMAND_EXPAND_LISTS VERBATIM)
       add_dependencies(${ANALYSIS_TARGET} ${ANALYSIS_TARGET}-${file_target})
     endforeach()
   endif()

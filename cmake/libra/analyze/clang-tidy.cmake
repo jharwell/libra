@@ -264,7 +264,7 @@ function(
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         COMMENT
           "Running ${clang_tidy_NAME} on ${FILE} [category=${CATEGORY}, JOB=${JOB}]"
-      )
+        COMMAND_EXPAND_LISTS VERBATIM)
       add_dependencies(${UMBRELLA_TARGET}-${CATEGORY}
                        ${UMBRELLA_TARGET}-${CATEGORY}-${file_target})
     endforeach()
