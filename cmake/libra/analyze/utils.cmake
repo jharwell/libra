@@ -48,10 +48,15 @@ function(_libra_analyze_build_fixeddb_for_target TARGET RET)
       "LIBRA_USE_COMPDB=YES but compile_commands.json doesn't exist--falling back to fixed-DB"
     )
   endif()
+  # Each flag must reach the tool as its own argument, with any quoting in
+  # compile definitions (e.g. FOO="bar") intact. The flags are joined with
+  # $<SEMICOLON> (a literal ';' would split the list before the genex is
+  # evaluated) so that commands consuming them can use COMMAND_EXPAND_LISTS +
+  # VERBATIM instead of relying on the shell to split and unquote them.
   set(${RET}
-      $<$<BOOL:${INTERFACE_INCLUDES}>:-I$<JOIN:${INTERFACE_INCLUDES},\t-I>>
-      $<$<BOOL:${INTERFACE_SYSTEM_INCLUDES}>:-isystem$<JOIN:${INTERFACE_SYSTEM_INCLUDES},\t-isystem>>
-      $<$<BOOL:${INTERFACE_DEFS}>:-D$<JOIN:${INTERFACE_DEFS},\t-D>>
+      "$<$<BOOL:${INTERFACE_INCLUDES}>:-I$<JOIN:${INTERFACE_INCLUDES},$<SEMICOLON>-I>>"
+      "$<$<BOOL:${INTERFACE_SYSTEM_INCLUDES}>:-isystem$<JOIN:${INTERFACE_SYSTEM_INCLUDES},$<SEMICOLON>-isystem>>"
+      "$<$<BOOL:${INTERFACE_DEFS}>:-D$<JOIN:${INTERFACE_DEFS},$<SEMICOLON>-D>>"
       PARENT_SCOPE)
 
 endfunction()
@@ -95,10 +100,11 @@ function(_libra_analyze_clang_build_adhocdb_for_target TARGET RET)
       "LIBRA_USE_COMPDB=YES but compile_commands.json doesn't exist--falling back to fixed-DB"
     )
   endif()
+  # See _libra_analyze_build_fixeddb_for_target for why $<SEMICOLON>.
   set(${RET}
-      $<$<BOOL:${INTERFACE_INCLUDES}>:--extra-arg=-I$<JOIN:${INTERFACE_INCLUDES},\t--extra-arg=-I>>
-      $<$<BOOL:${INTERFACE_SYSTEM_INCLUDES}>:--extra-arg=-isystem$<JOIN:${INTERFACE_SYSTEM_INCLUDES},\t--extra-arg=-isystem>>
-      $<$<BOOL:${INTERFACE_DEFS}>:--extra-arg=-D$<JOIN:${INTERFACE_DEFS},\t--extra-arg=-D>>
+      "$<$<BOOL:${INTERFACE_INCLUDES}>:--extra-arg=-I$<JOIN:${INTERFACE_INCLUDES},$<SEMICOLON>--extra-arg=-I>>"
+      "$<$<BOOL:${INTERFACE_SYSTEM_INCLUDES}>:--extra-arg=-isystem$<JOIN:${INTERFACE_SYSTEM_INCLUDES},$<SEMICOLON>--extra-arg=-isystem>>"
+      "$<$<BOOL:${INTERFACE_DEFS}>:--extra-arg=-D$<JOIN:${INTERFACE_DEFS},$<SEMICOLON>--extra-arg=-D>>"
       PARENT_SCOPE)
 
 endfunction()
@@ -126,7 +132,7 @@ function(_libra_analyze_clang_extract_args_from_target TARGET RET)
   set(USE_DATABASE ${LIBRA_USE_COMPDB})
   if(USE_DATABASE)
     set(${RET}
-        -p\t${PROJECT_BINARY_DIR}
+        -p ${PROJECT_BINARY_DIR}
         PARENT_SCOPE)
   else()
     if(LIBRA_CLANG_TOOLS_USE_FIXED_DB)

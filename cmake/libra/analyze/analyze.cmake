@@ -194,7 +194,8 @@ function(_libra_header_stubs INCLUDE_DIRS STUB_DIR STUBS_VAR)
 
   set(_stubs)
   set(_skipped 0)
-  foreach(_header IN LISTS ${PROJECT_NAME}_C_HEADERS ${PROJECT_NAME}_CXX_HEADERS)
+  foreach(_header IN LISTS ${PROJECT_NAME}_C_HEADERS
+                           ${PROJECT_NAME}_CXX_HEADERS)
     # The include directory the header lives in, if any.
     set(_rel "")
     foreach(_dir IN LISTS INCLUDE_DIRS)
@@ -309,16 +310,14 @@ function(_libra_find_code_analyzers)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
   # clang-tidy
-  # The unversioned name first: it's normally the newest. Versioned
-  # names are fallbacks for installs that only provide those.
   find_program(
     clang_tidy_EXECUTABLE
-    NAMES clang-tidy
-          clang-tidy-21
+    NAMES clang-tidy-21
           clang-tidy-20
           clang-tidy-19
           clang-tidy-18
           clang-tidy-17
+          clang-tidy
     PATHS "${clang_tidy_DIR}")
   if(NOT clang_tidy_EXECUTABLE)
     libra_message(STATUS "clang-tidy [disabled=notfound]")
@@ -335,16 +334,14 @@ function(_libra_find_code_analyzers)
   endif()
 
   # clang-check
-  # The unversioned name first: it's normally the newest. Versioned
-  # names are fallbacks for installs that only provide those.
   find_program(
     clang_check_EXECUTABLE
-    NAMES clang-check
-          clang-check-21
+    NAMES clang-check-21
           clang-check-20
           clang-check-19
           clang-check-18
           clang-check-17
+          clang-check
     PATHS "${clang_check_DIR}")
 
   if(NOT clang_check_EXECUTABLE)
@@ -369,16 +366,14 @@ function(_libra_find_apidoc_analyzers)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
   # clang
-  # The unversioned name first: it's normally the newest. Versioned
-  # names are fallbacks for installs that only provide those.
   find_program(
     clang_EXECUTABLE
-    NAMES clang
-          clang-21
+    NAMES clang-21
           clang-20
           clang-19
           clang-18
           clang-17
+          clang
     PATHS "${clang_DIR}")
 
   if(NOT clang_EXECUTABLE)
@@ -400,8 +395,18 @@ if(LIBRA_ANALYSIS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 
   # Should not be needed, but just for safety
   if("${LIBRA_DRIVER}" MATCHES "CONAN")
-    list(FILTER ${PROJECT_NAME}_ANALYSIS_SRC EXCLUDE REGEX "\\.conan2")
-    list(FILTER ${PROJECT_NAME}_ANALYSIS_HEADERS EXCLUDE REGEX "\\.conan2")
+    list(
+      FILTER
+      ${PROJECT_NAME}_ANALYSIS_SRC
+      EXCLUDE
+      REGEX
+      "\\.conan2")
+    list(
+      FILTER
+      ${PROJECT_NAME}_ANALYSIS_HEADERS
+      EXCLUDE
+      REGEX
+      "\\.conan2")
   endif()
 
   set(STUB_DIR "${CMAKE_BINARY_DIR}/libra_header_stubs")
@@ -412,10 +417,10 @@ if(LIBRA_ANALYSIS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 
   if(${PROJECT_NAME}_ANALYSIS_STUBS)
     # Stubs get compdb entries and --header-filter picks up their headers. A
-    # plain add_library: the stubs aren't a LIBRA target, so they don't join
-    # the registry or get SOVERSION/visibility/export handling.
-    add_library(_${PROJECT_NAME}_analysis_stubs OBJECT EXCLUDE_FROM_ALL
-                ${${PROJECT_NAME}_ANALYSIS_STUBS})
+    # plain add_library: the stubs aren't a LIBRA target, so they don't join the
+    # registry or get SOVERSION/visibility/export handling.
+    add_library(_${PROJECT_NAME}_analysis_stubs OBJECT
+                EXCLUDE_FROM_ALL ${${PROJECT_NAME}_ANALYSIS_STUBS})
     _libra_configure_standard(_${PROJECT_NAME}_analysis_stubs)
     target_link_libraries(_${PROJECT_NAME}_analysis_stubs
                           PRIVATE ${_LIBRA_MAIN_USAGE})
