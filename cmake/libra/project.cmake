@@ -234,17 +234,15 @@ if("${LIBRA_DRIVER}" MATCHES "CONAN")
   endif()
 
 else()
-  if(PROJECT_IS_TOP_LEVEL)
-    if(NOT LIBRA_NO_PACKAGING)
-      include(libra/package/components)
-      include(libra/package/install)
-      include(libra/package/deploy)
-      # Created after project-local.cmake, so a project's own uninstall target
-      # takes precedence.
-      set(_LIBRA_CREATE_UNINSTALL YES)
-    else()
-      libra_message(STATUS "Disable packaging capabilities by request")
-    endif()
+  if(NOT LIBRA_NO_PACKAGING)
+    include(libra/package/components)
+    include(libra/package/install)
+    include(libra/package/deploy)
+    # Created after project-local.cmake, so a project's own uninstall target
+    # takes precedence.
+    set(_LIBRA_CREATE_UNINSTALL YES)
+  else()
+    libra_message(STATUS "Disable packaging capabilities by request")
   endif()
 endif()
 
