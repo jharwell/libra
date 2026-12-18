@@ -310,12 +310,9 @@ function(_libra_find_code_analyzers)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
   # clang-tidy
-  # The unversioned name first: it's normally the newest. Versioned
-  # names are fallbacks for installs that only provide those.
   find_program(
     clang_tidy_EXECUTABLE
-    NAMES clang-tidy
-          clang-tidy-21
+    NAMES clang-tidy-21
           clang-tidy-20
           clang-tidy-19
           clang-tidy-18
@@ -337,12 +334,9 @@ function(_libra_find_code_analyzers)
   endif()
 
   # clang-check
-  # The unversioned name first: it's normally the newest. Versioned
-  # names are fallbacks for installs that only provide those.
   find_program(
     clang_check_EXECUTABLE
-    NAMES clang-check
-          clang-check-21
+    NAMES clang-check-21
           clang-check-20
           clang-check-19
           clang-check-18
@@ -372,8 +366,6 @@ function(_libra_find_apidoc_analyzers)
   list(APPEND CMAKE_MESSAGE_INDENT " ")
 
   # clang
-  # The unversioned name first: it's normally the newest. Versioned
-  # names are fallbacks for installs that only provide those.
   find_program(
     clang_EXECUTABLE
     NAMES clang-21
